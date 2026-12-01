@@ -460,6 +460,27 @@ class handler(BaseHTTPRequestHandler):
                 self.wfile.write(js_code.encode("utf-8"))
                 return
 
+        # Static fallback if Vercel routes root/static paths to function
+        static_map = {
+            "/": ("index.html", "text/html; charset=utf-8"),
+            "/index.html": ("index.html", "text/html; charset=utf-8"),
+            "/style.css": ("style.css", "text/css; charset=utf-8"),
+            "/app.js": ("app.js", "application/javascript; charset=utf-8"),
+            "/admin": ("admin.html", "text/html; charset=utf-8"),
+            "/admin.html": ("admin.html", "text/html; charset=utf-8"),
+            "/status.json": ("status.json", "application/json; charset=utf-8"),
+        }
+        if path in static_map:
+            fname, ctype = static_map[path]
+            fpath = os.path.join(ROOT_DIR, fname)
+            if os.path.exists(fpath):
+                with open(fpath, "rb") as sf:
+                    content = sf.read()
+                self.send_response(200)
+                self.end_cors_headers(ctype)
+                self.wfile.write(content)
+                return
+
         self.send_response(404)
         self.end_cors_headers("text/plain")
         self.wfile.write(b"404 Not Found")

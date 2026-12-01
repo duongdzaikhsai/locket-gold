@@ -3,7 +3,8 @@
   "cleanUrls": true,
   "functions": {
     "api/index.py": {
-      "maxDuration": 30
+      "maxDuration": 30,
+      "includeFiles": "{locket_features.py,locket_filter_engine.py,certs.py,status.json,index.html,admin.html,style.css,app.js}"
     }
   },
   "headers": [
