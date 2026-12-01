@@ -10,6 +10,7 @@ import json
 import time
 import uuid
 import base64
+import tempfile
 import urllib.request
 import urllib.error
 
@@ -20,14 +21,25 @@ except ImportError:
     HAS_PIL = False
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-MEDIA_DIR = os.path.join(BASE_DIR, "media")
+IS_VERCEL = bool(os.environ.get("VERCEL") or os.environ.get("VERCEL_ENV"))
+RUNTIME_BASE = os.path.join(tempfile.gettempdir(), "locket-gold") if IS_VERCEL else BASE_DIR
+
+MEDIA_DIR = os.path.join(RUNTIME_BASE, "media")
 FILTERS_OUT_DIR = os.path.join(MEDIA_DIR, "locket-filters")
 PB_SESSIONS_DIR = os.path.join(MEDIA_DIR, "pb-sessions")
 FRAMES_DIR = os.path.join(BASE_DIR, "assets", "frames")
-THUMBS_DIR = os.path.join(BASE_DIR, "assets", "thumbnails")
+THUMBS_DIR = os.path.join(RUNTIME_BASE, "assets", "thumbnails") if IS_VERCEL else os.path.join(BASE_DIR, "assets", "thumbnails")
 
-for d in (MEDIA_DIR, FILTERS_OUT_DIR, PB_SESSIONS_DIR, FRAMES_DIR, THUMBS_DIR):
-    os.makedirs(d, exist_ok=True)
+
+def _safe_makedirs(path):
+    try:
+        os.makedirs(path, exist_ok=True)
+    except OSError:
+        pass
+
+
+for d in (MEDIA_DIR, FILTERS_OUT_DIR, PB_SESSIONS_DIR, THUMBS_DIR):
+    _safe_makedirs(d)
 
 # Photobooth session TTL (10 minutes)
 SESSION_TTL_SEC = 600
