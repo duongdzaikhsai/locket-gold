@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "lan_ip": "192.168.1.191",
+  "lan_url": "http://192.168.1.191",
+  "cf_url": "",
+  "bore_endpoint": "",
+  "users": [],
+  "vip_identifiers": []
+}

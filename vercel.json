@@ -1,0 +1,84 @@
+{
+  "version": 2,
+  "cleanUrls": true,
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 30
+    }
+  },
+  "headers": [
+    {
+      "source": "/(api|js|locket-filters|locket_gold\\.(module|sgmodule|mobileconfig)).*",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-store, max-age=0" },
+        { "key": "Access-Control-Allow-Origin", "value": "*" }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/dns-query/(.*)",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/dns-query",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/locket_gold.mobileconfig",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/locket_gold.module",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/locket_gold.sgmodule",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/js/(.*)",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/changeProfileInfo",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/generateFilteredImage",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/generateCaption",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/locket-filters/(.*)",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/thumbnails/(.*)",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/api/(.*)",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/v1/(.*)",
+      "destination": "/api/index.py"
+    },
+    {
+      "source": "/admin",
+      "destination": "/admin.html"
+    },
+    {
+      "source": "/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/status.json",
+      "destination": "/status.json"
+    }
+  ]
+}

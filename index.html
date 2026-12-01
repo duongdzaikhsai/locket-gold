@@ -1,0 +1,563 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
+    <title>Kích Hoạt Locket Gold VIP — Chọn Gói & Thanh Toán</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Plus Jakarta Sans', 'sans-serif'] },
+                    colors: {
+                        accent: '#f59e0b',
+                        'accent-dark': '#d97706',
+                        'accent-light': '#fbbf24',
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col selection:bg-amber-400 selection:text-slate-950">
+    <div id="scrollProgressBar"></div>
+
+    <!-- Top Navigation -->
+    <header class="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-sm">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+            <a href="/" class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center text-slate-950 shadow-sm">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+                </div>
+                <div>
+                    <span class="font-extrabold text-slate-900 text-lg tracking-tight">Locket <span class="text-amber-500">Gold VIP</span></span>
+                    <span class="ml-1.5 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 border border-emerald-500/30">PRO</span>
+                </div>
+            </a>
+            <div class="flex items-center gap-2">
+                <span id="serverStatusPill" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                    <span id="serverIpLabel">Đang kết nối...</span>
+                </span>
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 py-8 sm:py-10">
+        <div class="max-w-4xl mx-auto px-4 sm:px-6">
+
+            <!-- Hero Title -->
+            <div class="text-center mb-8" data-reveal style="--stagger: 0;">
+                <span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-700 text-xs font-black uppercase tracking-wider mb-3">
+                    <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                    DÀNH CHO IPHONE &amp; IPAD (FULL IOS 14 — 19+ • ĐÃ XÁC MINH CMS)
+                </span>
+                <h1 class="text-2xl sm:text-4xl font-black text-slate-950 tracking-tight leading-tight">
+                    Nâng Cấp & Kích Hoạt <span class="text-gradient">Locket Gold VIP</span>
+                </h1>
+                <p class="text-xs sm:text-sm text-slate-500 max-w-xl mx-auto mt-2 leading-relaxed">
+                    Nhập tên Locket của bạn, chọn gói thời gian (Dùng thử 3 ngày, 1 năm hoặc Vĩnh viễn) và thanh toán để nhận cấu hình kích hoạt ngay.
+                </p>
+            </div>
+
+            <!-- PRIMARY ACTIVATION & PAYMENT WIZARD -->
+            <section class="wizard-morph-surface bg-gradient-to-br from-amber-500 via-amber-400 to-amber-500 rounded-3xl p-6 sm:p-8 shadow-xl border border-amber-300 text-slate-950 mb-8 relative overflow-hidden" data-reveal style="--stagger: 1;">
+                <div class="absolute -right-8 -bottom-8 w-48 h-48 bg-white/15 rounded-full blur-2xl pointer-events-none"></div>
+
+                <!-- Step Progress Pills -->
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-5 relative z-10">
+                    <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                        <span id="stepDot1" class="step-dot is-active px-3 py-1 rounded-full text-[11px] font-black bg-slate-950 text-amber-400 shadow-sm">1. Nhập Locket</span>
+                        <span class="text-slate-900/40 font-black">→</span>
+                        <span id="stepDot2" class="step-dot px-3 py-1 rounded-full text-[11px] font-extrabold bg-white/50 text-slate-900">2. Chọn Gói</span>
+                        <span class="text-slate-900/40 font-black">→</span>
+                        <span id="stepDot3" class="step-dot px-3 py-1 rounded-full text-[11px] font-extrabold bg-white/50 text-slate-900">3. Thanh Toán</span>
+                        <span class="text-slate-900/40 font-black">→</span>
+                        <span id="stepDot4" class="step-dot px-3 py-1 rounded-full text-[11px] font-extrabold bg-white/50 text-slate-900">4. Nhận Gold</span>
+                    </div>
+                </div>
+
+                <div class="morph-stage relative z-10">
+                    <!-- STEP 1: NHẬP TÊN LOCKET -->
+                    <div id="wizardStep1" class="morph-panel bg-white/95 backdrop-blur-xs p-5 sm:p-6 rounded-2xl border border-amber-300 shadow-sm">
+                        <div class="morph-item flex items-center justify-between mb-2" style="--item-idx: 0;">
+                            <label for="locketInput" class="text-xs sm:text-sm font-black text-slate-950 flex items-center gap-1.5">
+                                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                                <span>Nhập Link Locket hoặc @username của bạn:</span>
+                            </label>
+                            <span class="text-[10px] font-bold text-amber-900 bg-amber-400/30 px-2 py-0.5 rounded-md">Bước 1 / 3</span>
+                        </div>
+                        <div class="morph-item flex flex-col sm:flex-row gap-2.5" style="--item-idx: 1;">
+                            <div class="relative flex-1">
+                                <input type="text" id="locketInput" placeholder="Dán link https://locket.cam/username hoặc nhập @username"
+                                       onkeydown="if(event.key==='Enter') lookupUserForPurchase()"
+                                       class="w-full pl-4 pr-10 py-3.5 rounded-xl bg-white border border-amber-300 text-slate-950 text-xs sm:text-sm font-semibold placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500 shadow-inner">
+                                <button type="button" onclick="pasteFromClipboard()" title="Dán từ bộ nhớ tạm" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer">
+                                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+                                </button>
+                            </div>
+                            <button type="button" onclick="lookupUserForPurchase()" id="btnGenDns"
+                                    class="px-6 py-3.5 rounded-xl bg-slate-950 hover:bg-slate-900 text-amber-400 font-extrabold text-xs sm:text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer shrink-0 active:scale-95">
+                                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                                <span id="btnGenDnsText">Tiếp Tục Chọn Gói</span>
+                            </button>
+                        </div>
+                        <div id="genStatusBox" class="hidden mt-3 p-3.5 rounded-xl text-xs"></div>
+                    </div>
+
+                    <!-- STEP 2: CHỌN THỜI GIAN / GÓI -->
+                    <div id="wizardStep2" class="hidden morph-panel bg-white/95 backdrop-blur-xs p-5 sm:p-6 rounded-2xl border border-amber-300 shadow-sm space-y-4">
+                        <div class="morph-item flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200" style="--item-idx: 0;">
+                            <div class="flex items-center gap-3">
+                                <img id="step2Avatar" src="" class="w-11 h-11 rounded-full object-cover border-2 border-amber-500 shrink-0" alt="avatar">
+                                <div>
+                                    <div id="step2Name" class="font-black text-sm text-slate-950">User</div>
+                                    <div id="step2Uid" class="font-mono text-[11px] text-slate-500">UID: ...</div>
+                                </div>
+                            </div>
+                            <button type="button" onclick="goToWizardStep(1)" class="self-start sm:self-auto px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer transition-all">
+                                ← Đổi tài khoản
+                            </button>
+                        </div>
+
+                        <div class="morph-item" style="--item-idx: 1;">
+                            <h3 class="text-sm sm:text-base font-black text-slate-950">Chọn thời gian sử dụng Locket Gold</h3>
+                            <p class="text-xs text-slate-500">Chọn 1 trong 3 gói bên dưới để chuyển sang bước thanh toán:</p>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <!-- Free 3 Days -->
+                            <button type="button" onclick="selectGoldPlan('free_3d')" data-plan="free_3d"
+                                    class="morph-item plan-card text-left p-4 rounded-2xl bg-slate-50 border-2 border-slate-200 cursor-pointer flex flex-col justify-between" style="--item-idx: 2;">
+                                <div>
+                                    <span class="inline-block text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 mb-2">Dùng thử</span>
+                                    <div class="text-base font-black text-slate-950">Free 3 Ngày</div>
+                                    <div class="text-xs text-slate-500 mt-1">Trải nghiệm đầy đủ tính năng Gold trong 72 giờ.</div>
+                                </div>
+                                <div class="mt-4 pt-3 border-t border-slate-200/80 flex items-baseline justify-between">
+                                    <span class="text-lg font-black text-emerald-600">0đ</span>
+                                    <span class="text-[11px] font-extrabold text-slate-900">Chọn →</span>
+                                </div>
+                            </button>
+
+                            <!-- 1 Year -->
+                            <button type="button" onclick="selectGoldPlan('1_year')" data-plan="1_year"
+                                    class="morph-item plan-card text-left p-4 rounded-2xl bg-slate-50 border-2 border-slate-200 cursor-pointer flex flex-col justify-between" style="--item-idx: 3;">
+                                <div>
+                                    <span class="inline-block text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 mb-2">Tiết kiệm</span>
+                                    <div class="text-base font-black text-slate-950">Gói 1 Năm</div>
+                                    <div class="text-xs text-slate-500 mt-1">Kích hoạt Gold ổn định 365 ngày cho tài khoản.</div>
+                                </div>
+                                <div class="mt-4 pt-3 border-t border-slate-200/80 flex items-baseline justify-between">
+                                    <span class="text-lg font-black text-amber-600">49.000đ</span>
+                                    <span class="text-[11px] font-extrabold text-slate-900">Chọn →</span>
+                                </div>
+                            </button>
+
+                            <!-- Lifetime -->
+                            <button type="button" onclick="selectGoldPlan('lifetime')" data-plan="lifetime"
+                                    class="morph-item plan-card text-left p-4 rounded-2xl bg-slate-950 text-white border-2 border-amber-400 cursor-pointer flex flex-col justify-between relative overflow-hidden" style="--item-idx: 4;">
+                                <div>
+                                    <span class="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 mb-2">
+                                        <svg class="w-3 h-3" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c.3 3.2-2.2 5-2.2 7.5 0 1.4 1 2.5 2.2 2.5s2.2-1.1 2.2-2.5c0-.8-.3-1.6-.7-2.2 2.4 1.3 4.5 3.8 4.5 7.2 0 4.1-3.1 7.5-7 7.5s-7-3.4-7-7.5c0-4 2.8-7.4 8-10.5z"/></svg>
+                                        Phổ biến
+                                    </span>
+                                    <div class="text-base font-black text-white">Vĩnh Viễn</div>
+                                    <div class="text-xs text-slate-300 mt-1">Mở khóa trọn đời, hỗ trợ cập nhật cấu hình mới.</div>
+                                </div>
+                                <div class="mt-4 pt-3 border-t border-slate-800 flex items-baseline justify-between">
+                                    <span class="text-lg font-black text-amber-400">99.000đ</span>
+                                    <span class="text-[11px] font-extrabold text-amber-300">Chọn →</span>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- STEP 3: THANH TOÁN -->
+                    <div id="wizardStep3" class="hidden morph-panel bg-white/95 backdrop-blur-xs p-5 sm:p-6 rounded-2xl border border-amber-300 shadow-sm space-y-4">
+                        <div class="morph-item flex items-center justify-between pb-3 border-b border-slate-200" style="--item-idx: 0;">
+                            <div>
+                                <span class="text-[10px] font-black uppercase text-amber-700 bg-amber-100 px-2 py-0.5 rounded-md">Xác nhận đơn hàng</span>
+                                <h3 class="text-base font-black text-slate-950 mt-1">Thanh Toán Kích Hoạt Gold</h3>
+                            </div>
+                            <button type="button" onclick="goToWizardStep(2)" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer transition-all">
+                                ← Đổi gói
+                            </button>
+                        </div>
+
+                        <div class="morph-item grid grid-cols-1 sm:grid-cols-2 gap-4" style="--item-idx: 1;">
+                            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2 text-xs">
+                                <div class="flex justify-between"><span class="text-slate-500">Tài khoản:</span><strong id="payUsername" class="text-slate-950">@user</strong></div>
+                                <div class="flex justify-between"><span class="text-slate-500">Gói đã chọn:</span><strong id="payPlanName" class="text-amber-700">-</strong></div>
+                                <div class="flex justify-between"><span class="text-slate-500">Thời hạn:</span><strong id="payDuration" class="text-slate-950">-</strong></div>
+                                <div class="flex justify-between"><span class="text-slate-500">Mã đơn:</span><strong id="payOrderCode" class="font-mono text-slate-950">LG-...</strong></div>
+                                <div class="pt-2 border-t border-slate-200 flex justify-between items-center text-sm">
+                                    <span class="font-bold text-slate-700">Tổng thanh toán:</span>
+                                    <strong id="payAmount" class="text-lg font-black text-emerald-600">0đ</strong>
+                                </div>
+                            </div>
+
+                            <div id="payGatewayBox" class="p-4 rounded-2xl bg-amber-50/80 border border-amber-200 flex flex-col justify-between text-xs space-y-3">
+                                <div id="payGatewayInfo">
+                                    <!-- Populated by JS based on Free vs Paid -->
+                                </div>
+                                <button type="button" onclick="confirmPaymentAndUnlock()" id="btnConfirmPay"
+                                        class="w-full py-3 rounded-xl bg-slate-950 hover:bg-slate-900 text-amber-400 font-extrabold text-xs sm:text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95">
+                                    <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                                    <span>Xác Nhận Thanh Toán &amp; Kích Hoạt</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- STEP 4: ĐÃ KÍCH HOẠT & TẢI CẤU HÌNH -->
+                    <div id="wizardStep4" class="hidden morph-panel bg-white/95 backdrop-blur-xs p-5 sm:p-6 rounded-2xl border border-emerald-300 shadow-sm space-y-4">
+                        <div class="morph-item flex flex-col sm:flex-row sm:items-center justify-between gap-4" style="--item-idx: 0;">
+                            <div class="flex items-center gap-3">
+                                <img id="step4Avatar" src="" class="w-12 h-12 rounded-full object-cover border-2 border-emerald-500 shrink-0" alt="avatar">
+                                <div>
+                                    <div id="step4Title" class="font-black text-sm sm:text-base text-emerald-950 flex items-center gap-1.5">
+                                        <svg class="w-4 h-4 text-emerald-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                                        <span>Đã Kích Hoạt Locket Gold!</span>
+                                    </div>
+                                    <div id="step4Sub" class="text-xs text-emerald-800 font-mono">UID: ...</div>
+                                </div>
+                            </div>
+                            <button type="button" onclick="goToWizardStep(1)" class="self-start sm:self-auto px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs cursor-pointer transition-all">
+                                Kích hoạt tài khoản khác
+                            </button>
+                        </div>
+
+                        <div class="morph-item flex flex-col sm:flex-row gap-2.5" style="--item-idx: 1;">
+                            <a href="#" id="mainDnsDownloadBtn" onclick="downloadActiveDnsProfile(event)"
+                               class="pulse-btn flex-1 flex items-center justify-center gap-2 px-6 py-3.5 rounded-2xl bg-slate-950 hover:bg-slate-900 text-amber-400 font-extrabold text-sm shadow-xl transition-all cursor-pointer">
+                                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                                <span id="mainDnsBtnText">TẢI CẤU HÌNH DNS NGAY</span>
+                            </a>
+                            <button type="button" onclick="copyDnsUrl(this)"
+                                    class="flex items-center justify-center gap-1.5 px-4 py-3.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-bold text-xs shadow-sm transition-all border border-slate-300 cursor-pointer">
+                                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+                                <span id="copyBtnTxt">Copy Link Tải Hồ Sơ</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Safari Warning Box -->
+                <div class="mt-4 text-xs text-slate-900 font-semibold flex items-start gap-2.5 bg-white/45 p-3.5 rounded-xl relative z-10">
+                    <svg class="w-4 h-4 shrink-0 mt-0.5 text-amber-900" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg>
+                    <span><strong>Lưu ý:</strong> Tải trực tiếp bằng trình duyệt <strong>Safari</strong> trên iPhone để iOS tự động hiển thị thông báo <em>"Đã tải về hồ sơ"</em>.</span>
+                </div>
+            </section>
+
+            <!-- WEB VIDEO UPLOADER CARD (BYPASS 10S & 15MB HARDCODE) -->
+            <section class="bg-slate-950 text-white rounded-3xl p-6 sm:p-8 shadow-2xl border border-amber-500/40 mb-8 relative overflow-hidden" data-reveal style="--stagger: 2;">
+                <div class="absolute -top-12 -right-12 w-56 h-56 bg-amber-500/15 rounded-full blur-3xl pointer-events-none"></div>
+
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-800 relative z-10">
+                    <div>
+                        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[11px] font-black uppercase tracking-wider mb-2">
+                            <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18"/><path d="M3 7.5h4"/><path d="M3 12h18"/><path d="M3 16.5h4"/><path d="M17 3v18"/><path d="M17 7.5h4"/><path d="M17 16.5h4"/></svg>
+                            BYPASS GIỚI HẠN 10 GIÂY &amp; 15MB TRÊN APP STORE
+                        </div>
+                        <h2 class="text-xl sm:text-2xl font-black text-white tracking-tight">
+                            Đăng Video & Ảnh Locket Không Giới Hạn Trực Tiếp Trên Web
+                        </h2>
+                        <p class="text-xs text-slate-400 mt-1">
+                            Chọn video dài hơn 10s hoặc nặng trên 15MB từ thư viện để tải thẳng lên Locket của bạn với huy hiệu & caption Gold.
+                        </p>
+                    </div>
+                    <div id="uploaderUserBadge" class="hidden items-center gap-2.5 bg-slate-900/90 border border-emerald-500/40 px-3.5 py-2 rounded-2xl shrink-0">
+                        <img id="uploaderAvatar" src="" class="w-9 h-9 rounded-full object-cover border border-amber-400" alt="avatar">
+                        <div>
+                            <div id="uploaderName" class="text-xs font-extrabold text-white">User</div>
+                            <div class="text-[10px] text-emerald-400 font-bold">● Đã kết nối Locket</div>
+                        </div>
+                        <button type="button" onclick="logoutLocketUploader()" class="ml-1 text-slate-400 hover:text-rose-400 p-1 cursor-pointer" title="Đăng xuất">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Step 1: Login Form -->
+                <div id="uploaderLoginSection" class="mt-5 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 relative z-10">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-xs font-extrabold text-amber-400 uppercase tracking-wider">Bước 1: Đăng nhập tài khoản Locket của bạn</span>
+                        <button type="button" onclick="toggleTokenLoginMode()" class="text-[11px] text-slate-400 hover:text-amber-300 underline cursor-pointer">
+                            Dùng Refresh Token / ID Token?
+                        </button>
+                    </div>
+
+                    <div id="standardLoginInputs" class="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                        <div class="sm:col-span-5">
+                            <label class="block text-[11px] text-slate-400 font-semibold mb-1">Email hoặc Số điện thoại Locket</label>
+                            <input type="text" id="locketLoginId" placeholder="VD: email@gmail.com hoặc 0912345678"
+                                   class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:border-amber-400">
+                        </div>
+                        <div class="sm:col-span-4">
+                            <label class="block text-[11px] text-slate-400 font-semibold mb-1">Mật khẩu Locket</label>
+                            <input type="password" id="locketLoginPass" placeholder="Nhập mật khẩu Locket..."
+                                   onkeydown="if(event.key==='Enter') loginLocketForUpload()"
+                                   class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs font-semibold focus:outline-none focus:border-amber-400">
+                        </div>
+                        <div class="sm:col-span-3 flex items-end">
+                            <button type="button" onclick="loginLocketForUpload()" id="btnLocketLogin"
+                                    class="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer">
+                                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+                                <span>Kết Nối Tài Khoản</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="tokenLoginInputs" class="hidden mt-3 pt-3 border-t border-slate-800">
+                        <label class="block text-[11px] text-slate-400 font-semibold mb-1">Dán Firebase Refresh Token hoặc ID Token</label>
+                        <div class="flex gap-2">
+                            <input type="text" id="locketRefreshTokenInput" placeholder="Dán refresh_token (AEu4IL...) hoặc idToken (eyJhbG...)..."
+                                   class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-white text-xs font-mono focus:outline-none focus:border-amber-400">
+                            <button type="button" onclick="loginLocketWithToken()" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer">
+                                Xác Thực Token
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="loginStatusMsg" class="hidden mt-3 p-3 rounded-xl text-xs font-semibold"></div>
+                </div>
+
+                <!-- Step 2: Select Video/Photo & Caption -->
+                <div class="mt-5 grid grid-cols-1 md:grid-cols-12 gap-5 relative z-10">
+                    <div class="md:col-span-5 flex flex-col items-center justify-center bg-slate-900 border-2 border-dashed border-slate-700 hover:border-amber-400/70 rounded-2xl p-4 transition-all">
+                        <div class="relative w-full max-w-[240px] aspect-square rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center cursor-pointer"
+                             onclick="document.getElementById('momentFileInput').click()">
+                            <video id="momentPreviewVideo" playsinline webkit-playsinline muted loop controls class="hidden w-full h-full object-cover"></video>
+                            <img id="momentPreviewImg" class="hidden w-full h-full object-cover" alt="preview">
+                            <div id="momentEmptyPlaceholder" class="text-center p-6 flex flex-col items-center">
+                                <div class="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-400 flex items-center justify-center mb-2">
+                                    <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2" ry="2"/></svg>
+                                </div>
+                                <div class="text-xs font-extrabold text-amber-300">Bấm Chọn Video / Ảnh</div>
+                                <div class="text-[10px] text-slate-400 mt-1">Hỗ trợ Video &gt; 10s, &gt; 15MB (MP4, MOV)</div>
+                            </div>
+                            <div id="liveCaptionPreviewWrap" class="hidden absolute bottom-4 inset-x-3 flex justify-center pointer-events-none">
+                                <div id="liveCaptionPill" class="px-4 py-2 rounded-2xl text-xs font-extrabold shadow-lg backdrop-blur-md max-w-full truncate bg-black/60 text-white">
+                                    Caption
+                                </div>
+                            </div>
+                            <button type="button" id="btnTogglePreviewMute" onclick="event.stopPropagation(); togglePreviewVideoAudio()"
+                                    class="hidden absolute top-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/75 border border-white/20 text-white text-[10px] font-bold backdrop-blur-md flex items-center gap-1 cursor-pointer">
+                                <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+                                <span>Bấm bật tiếng</span>
+                            </button>
+                        </div>
+
+                        <div id="mediaInfoBadge" class="hidden mt-3 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold text-center"></div>
+                        <div id="audioStatusBadge" class="hidden mt-1.5 px-3.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/30 text-amber-200 text-[11px] font-semibold text-center"></div>
+
+                        <input type="file" id="momentFileInput" accept="video/*,image/*" class="hidden" onchange="handleMomentFileSelected(event)">
+                        <button type="button" onclick="document.getElementById('momentFileInput').click()"
+                                class="mt-3 w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer transition-all">
+                            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                            <span>Chọn Video / Ảnh Từ Máy</span>
+                        </button>
+                    </div>
+
+                    <div class="md:col-span-7 flex flex-col justify-between space-y-4">
+                        <div>
+                            <label class="block text-xs font-extrabold text-amber-400 uppercase tracking-wider mb-1.5">Caption & Khung Viền Locket Gold</label>
+                            <input type="text" id="momentCaptionInput" placeholder="Nhập caption của bạn..."
+                                   oninput="updateLiveCaptionPreview()"
+                                   class="w-full px-4 py-3 rounded-xl bg-slate-900 border border-slate-700 text-white text-sm font-semibold focus:outline-none focus:border-amber-400">
+
+                            <div class="mt-3">
+                                <span class="block text-[11px] text-slate-400 font-semibold mb-2">Chọn Kiểu Màu Khung Caption:</span>
+                                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2" id="captionStyleGrid">
+                                    <button type="button" onclick="selectCaptionStyle('gold_crown')" data-style="gold_crown" class="style-btn ring-2 ring-amber-400 px-3 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 flex items-center justify-center gap-1.5 cursor-pointer"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m2 4 3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14"/></svg><span>Gold VIP</span></button>
+                                    <button type="button" onclick="selectCaptionStyle('standard')" data-style="standard" class="style-btn px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 text-white opacity-75 hover:opacity-100 flex items-center justify-center gap-1.5 cursor-pointer"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg><span>Cơ bản</span></button>
+                                    <button type="button" onclick="selectCaptionStyle('heart_pink')" data-style="heart_pink" class="style-btn px-3 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-pink-500 to-rose-400 text-white opacity-75 hover:opacity-100 flex items-center justify-center gap-1.5 cursor-pointer"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg><span>Hồng Xinh</span></button>
+                                    <button type="button" onclick="selectCaptionStyle('fire_gold')" data-style="fire_gold" class="style-btn px-3 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-rose-500 to-orange-500 text-white opacity-75 hover:opacity-100 flex items-center justify-center gap-1.5 cursor-pointer"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg><span>Rực Cháy</span></button>
+                                    <button type="button" onclick="selectCaptionStyle('galaxy_purple')" data-style="galaxy_purple" class="style-btn px-3 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-purple-600 to-fuchsia-500 text-white opacity-75 hover:opacity-100 flex items-center justify-center gap-1.5 cursor-pointer"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg><span>Galaxy</span></button>
+                                    <button type="button" onclick="selectCaptionStyle('ocean_blue')" data-style="ocean_blue" class="style-btn px-3 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-cyan-500 to-blue-600 text-white opacity-75 hover:opacity-100 flex items-center justify-center gap-1.5 cursor-pointer"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 6c.6.5 1.2 1 2.5 1C7 7 7 5 9.5 5c2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/></svg><span>Đại Dương</span></button>
+                                    <button type="button" onclick="selectCaptionStyle('dark_luxury')" data-style="dark_luxury" class="style-btn px-3 py-2 rounded-xl text-xs font-bold bg-slate-900 border border-amber-400 text-amber-300 opacity-75 hover:opacity-100 flex items-center justify-center gap-1.5 cursor-pointer"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12l4 6-10 13L2 9Z"/><path d="M11 3 8 9l4 13 4-13-3-6"/><path d="M2 9h20"/></svg><span>Luxury</span></button>
+                                    <button type="button" onclick="selectCaptionStyle('time')" data-style="time" class="style-btn px-3 py-2 rounded-xl text-xs font-bold bg-slate-800 text-emerald-300 opacity-75 hover:opacity-100 flex items-center justify-center gap-1.5 cursor-pointer"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span>Giờ Hiện Tại</span></button>
+                                    <button type="button" onclick="selectCaptionStyle('breaking_news')" data-style="breaking_news" class="style-btn px-3 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-red-600 to-rose-700 text-white opacity-75 hover:opacity-100 flex items-center justify-center gap-1.5 cursor-pointer"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg><span>Tin Nóng</span></button>
+                                    <button type="button" onclick="selectCaptionStyle('quote')" data-style="quote" class="style-btn px-3 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-200 to-yellow-100 text-slate-900 opacity-75 hover:opacity-100 flex items-center justify-center gap-1.5 cursor-pointer"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21c3 0 7-1 7-8V5c0-1.25-.756-2.017-2-2H4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2 1 0 1 0 1 1v1c0 1-1 2-2 2s-1 .008-1 1.031V20c0 1 0 1 1 1z"/><path d="M15 21c3 0 7-1 7-8V5c0-1.25-.757-2.017-2-2h-4c-1.25 0-2 .75-2 1.972V11c0 1.25.75 2 2 2h.75c0 2.25.25 4-2.75 4v3c0 1 0 1 1 1z"/></svg><span>Quote</span></button>
+                                    <button type="button" onclick="selectCaptionStyle('music')" data-style="music" class="style-btn px-3 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-emerald-500 to-teal-600 text-white opacity-75 hover:opacity-100 flex items-center justify-center gap-1.5 cursor-pointer"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span>Music</span></button>
+                                    <button type="button" onclick="selectCaptionStyle('vietnam')" data-style="vietnam" class="style-btn px-3 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-red-600 to-amber-400 text-white opacity-75 hover:opacity-100 flex items-center justify-center gap-1.5 cursor-pointer"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>Việt Nam</span></button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="uploadProgressWrap" class="hidden space-y-1.5">
+                            <div class="flex justify-between text-xs font-bold">
+                                <span id="uploadProgressLabel" class="text-amber-300">Đang tải video lên máy chủ Locket...</span>
+                                <span id="uploadProgressPct" class="text-white">0%</span>
+                            </div>
+                            <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+                                <div id="uploadProgressBar" class="h-full rounded-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all duration-200" style="width: 0%"></div>
+                            </div>
+                        </div>
+
+                        <div id="uploadResultBox" class="hidden p-3.5 rounded-xl text-xs font-bold"></div>
+
+                        <button type="button" onclick="uploadAndPostMoment()" id="btnPostMoment"
+                                class="w-full py-3.5 px-6 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-black text-sm shadow-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98]">
+                            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/></svg>
+                            <span>ĐĂNG LOCKET NGAY (KHÔNG GIỚI HẠN)</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- SHADOWROCKET / LOON / SURGE VIP MODULE & EXTRA FEATURES -->
+            <section class="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 mb-8 space-y-5" data-reveal style="--stagger: 3;">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-amber-500/15 text-amber-600 flex items-center justify-center shrink-0">
+                            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                        </div>
+                        <div>
+                            <h3 class="text-base sm:text-lg font-black text-slate-950">Shadowrocket / Loon / Surge Module (Full VIP)</h3>
+                            <p class="text-xs text-slate-500">Mở khóa thêm Chặn quảng cáo &amp; Sentry, Moment Views, Khôi phục Streak, Không giới hạn bạn bè, Khung Widget &amp; Huy hiệu Gold cộng đồng.</p>
+                        </div>
+                    </div>
+                    <span class="self-start sm:self-center px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-extrabold">MITM + Remote Config v2</span>
+                </div>
+
+                <div class="flex flex-wrap gap-2 text-[11px] font-bold">
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800"><svg class="w-3.5 h-3.5 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>Chặn Quảng Cáo &amp; Sentry</span>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800"><svg class="w-3.5 h-3.5 text-sky-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>Xem Ai Đã Xem (Views)</span>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800"><svg class="w-3.5 h-3.5 text-orange-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>Khôi Phục Streak</span>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800"><svg class="w-3.5 h-3.5 text-emerald-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>Không Giới Hạn Bạn Bè</span>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800"><svg class="w-3.5 h-3.5 text-indigo-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>Khung Widget Tùy Chỉnh</span>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800"><svg class="w-3.5 h-3.5 text-amber-500" viewBox="0 0 24 24" fill="currentColor"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Huy Hiệu Gold Cộng Đồng</span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-slate-50 p-4 rounded-2xl border border-slate-200/70">
+                    <div class="sm:col-span-8 space-y-2">
+                        <label for="widgetFrameInput" class="flex items-center gap-1.5 text-xs font-extrabold text-slate-800">
+                            <svg class="w-4 h-4 text-amber-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+                            <span>Link Ảnh Khung Widget (Tùy chọn):</span>
+                        </label>
+                        <input type="url" id="widgetFrameInput" value="https://i.ibb.co/TDzZcsNT/totoro.png"
+                               placeholder="https://i.ibb.co/.../frame.png"
+                               oninput="updateModuleLinks()"
+                               class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500">
+                        <div class="flex flex-wrap gap-1.5">
+                            <button type="button" onclick="setWidgetFramePreset('https://i.ibb.co/TDzZcsNT/totoro.png')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-amber-400 text-[11px] font-bold text-slate-700 cursor-pointer">Totoro</button>
+                            <button type="button" onclick="setWidgetFramePreset('https://i.ibb.co/RTm5P1n9/kitty-1.png')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-amber-400 text-[11px] font-bold text-slate-700 cursor-pointer">Hello Kitty</button>
+                            <button type="button" onclick="setWidgetFramePreset('https://i.ibb.co/1Yt1Dzzy/Shin-chan-1.png')" class="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-amber-400 text-[11px] font-bold text-slate-700 cursor-pointer">Shin-chan</button>
+                        </div>
+                    </div>
+                    <div class="sm:col-span-4 flex flex-col justify-center">
+                        <label class="flex items-start gap-2.5 p-3 rounded-xl bg-white border border-slate-200 cursor-pointer">
+                            <input type="checkbox" id="allFriendsGoldToggle" onchange="updateModuleLinks()" class="mt-0.5 accent-amber-500 w-4 h-4">
+                            <div>
+                                <span class="block text-xs font-extrabold text-slate-900">Gold Tất Cả Bạn Bè</span>
+                                <span class="block text-[11px] text-slate-500">Hiện tim vàng cho toàn bộ bạn bè (all_friends=true)</span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="flex flex-wrap gap-2.5">
+                    <a id="btnOpenShadowrocket" href="#" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-900 text-amber-400 font-extrabold text-xs shadow-sm transition-all cursor-pointer">
+                        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/></svg>
+                        <span>Mở Trong Shadowrocket</span>
+                    </a>
+                    <button type="button" onclick="copyModuleUrl()" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs shadow-sm transition-all cursor-pointer">
+                        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+                        <span id="copyModuleBtnText">Copy Link Module</span>
+                    </button>
+                    <a id="btnDownloadModule" href="/locket_gold.module" download="LocketGold_VIP.module" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-extrabold text-xs transition-all cursor-pointer">
+                        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        <span>Tải .module (Shadowrocket/Loon)</span>
+                    </a>
+                    <a id="btnDownloadSgmodule" href="/locket_gold.sgmodule" download="LocketGold_VIP.sgmodule" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-900 font-extrabold text-xs transition-all cursor-pointer">
+                        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                        <span>Tải .sgmodule (Surge)</span>
+                    </a>
+                </div>
+            </section>
+
+            <!-- VIDEO GUIDE CARD WITH PICTURE-IN-PICTURE -->
+            <section class="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 mb-8" data-reveal style="--stagger: 3;">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-600 flex items-center justify-center shrink-0">
+                            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+                        </div>
+                        <div>
+                            <h3 class="text-base sm:text-lg font-extrabold text-slate-900">Video Clip Hướng Dẫn Chi Tiết (1 Phút)</h3>
+                            <p class="text-xs text-slate-500">Hỗ trợ chế độ Xem Thu Nhỏ (PiP) để vừa xem vừa cài đặt trên iPhone.</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="togglePipVideo()" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs shadow-sm transition-all cursor-pointer">
+                        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="15" x="2" y="7" rx="2" ry="2"/><polyline points="17 2 12 7 7 2"/></svg>
+                        <span>Bật Video Thu Nhỏ (PiP)</span>
+                    </button>
+                </div>
+
+                <div class="rounded-2xl overflow-hidden bg-black aspect-video max-h-[400px] mx-auto shadow-inner border border-slate-800 flex items-center justify-center">
+                    <video id="guideVideoPlayer" controls playsinline webkit-playsinline preload="metadata" class="w-full h-full object-contain" src="https://pub-df8c3f3e76474766b77ec7c03885dbb9.r2.dev/huong-dan/video-basic-pro-1790400280.mp4"></video>
+                </div>
+            </section>
+
+            <!-- 5 STEP DETAILED WALKTHROUGH -->
+            <section class="bg-white rounded-3xl p-6 sm:p-8 shadow-sm border border-slate-200/80 space-y-5" data-reveal style="--stagger: 4;">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-black text-slate-950 flex items-center gap-2">
+                        <svg class="w-5 h-5 text-amber-600 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+                        <span>5 Bước Cài Đặt Kích Hoạt Chi Tiết</span>
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-500 mt-1">Làm theo đúng thứ tự 5 bước dưới đây:</p>
+                </div>
+
+                <div class="space-y-3.5">
+                    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-start gap-4" data-reveal style="--stagger: 0;">
+                        <div class="w-8 h-8 rounded-xl bg-amber-500 text-slate-950 font-black text-sm flex items-center justify-center shrink-0">1</div>
+                        <div>
+                            <h4 class="text-sm font-bold text-slate-900">Bấm "Tải Cấu Hình DNS Ngay" trên Safari</h4>
+                            <p class="text-xs text-slate-600 mt-0.5">Khi iPhone hỏi <em>"Trang web này đang cố gắng tải về một hồ sơ cấu hình"</em> &rarr; Bấm <strong class="text-emerald-600">Cho phép (Allow)</strong> &rarr; Bấm <strong>Đóng</strong>.</p>
+                        </div>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-start gap-4" data-reveal style="--stagger: 1;">
+                        <div class="w-8 h-8 rounded-xl bg-amber-500 text-slate-950 font-black text-sm flex items-center justify-center shrink-0">2</div>
+                        <div>
+                            <h4 class="text-sm font-bold text-slate-900">Cài Đặt Hồ Sơ Trong Cài Đặt iPhone</h4>
+                            <p class="text-xs text-slate-600 mt-0.5">Mở <strong>Cài đặt (Settings)</strong> &rarr; Bấm <strong>"Đã tải về hồ sơ"</strong> &rarr; Bấm <strong>Cài đặt</strong> góc trên bên phải &rarr; Nhập mật mã mở khóa màn hình.</p>
+                        </div>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-start gap-4" data-reveal style="--stagger: 2;">
+                        <div class="w-8 h-8 rounded-xl bg-amber-500 text-slate-950 font-black text-sm flex items-center justify-center shrink-0">3</div>
+                        <div>
+                            <h4 class="text-sm font-bold text-slate-900">Vào Cài Đặt Tin Cậy Chứng Nhận</h4>
+                            <p class="text-xs text-slate-600 mt-0.5">Vào <strong>Cài đặt &rarr; Cài đặt chung (General) &rarr; Giới thiệu (About)</strong> &rarr; Cuộn xuống dưới cùng chọn <strong>"Cài đặt tin cậy chứng nhận" (Certificate Trust Settings)</strong>.</p>
+                        </div>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200/70 flex items-start gap-4" data-reveal style="--stagger: 3;">
+                        <div class="w-8 h-8 rounded-xl bg-amber-500 text-slate-950 font-black text-sm flex items-center justify-center shrink-0">4</div>
+                        <div>
+                            <h4 class="text-sm font-bold text-slate-900">Bật Xanh Công Tắc Chứng Chỉ "Locket Gold Root CA"</h4>
+                            <p class="text-xs text-slate-600 mt-0.5">Tại mục <em>"Bật toàn bộ tin cậy cho các chứng chỉ gốc"</em> &rarr; Gạt <strong class="text-emerald-600">BẬT XANH</strong> dòng <strong class="text-amber-600">"Locket Gold Root CA"</strong> &rarr; Chọn <strong>Tiếp tục (Continue)</strong>.</p>
+                        </div>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start gap-4" data-reveal style="--stagger: 4;">
+                        <div class="w-8 h-8 rounded-xl bg-emerald-600 text-white font-black text-sm flex items-center justify-center shrink-0">5</div>
+                        <div>
+                            <h4 class="text-sm font-bold text-emerald-950">Vuốt Tắt Hẳn App Locket & Mở Lại</h4>
+                            <p class="text-xs text-emerald-900 mt-0.5">Vuốt đa nhiệm tắt hẳn Locket rồi mở lại. Huy hiệu <strong>Locket Gold</strong>, quay video 30s/90s, bộ khung & caption tiếng Việt sẽ lập tức kích hoạt!</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <script src="app.js" defer></script>
+</body>
+</html>
