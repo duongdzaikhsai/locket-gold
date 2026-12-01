@@ -53,56 +53,56 @@
   ],
   "rewrites": [
     {
-      "source": "/dns-query/(.*)",
-      "destination": "/api/index.py"
+      "source": "/dns-query/:rest*",
+      "destination": "/api/index.py?__path=/dns-query/:rest*"
     },
     {
       "source": "/dns-query",
-      "destination": "/api/index.py"
+      "destination": "/api/index.py?__path=/dns-query"
     },
     {
       "source": "/locket_gold.mobileconfig",
-      "destination": "/api/index.py"
+      "destination": "/api/index.py?__path=/locket_gold.mobileconfig"
     },
     {
       "source": "/locket_gold.module",
-      "destination": "/api/index.py"
+      "destination": "/api/index.py?__path=/locket_gold.module"
     },
     {
       "source": "/locket_gold.sgmodule",
-      "destination": "/api/index.py"
+      "destination": "/api/index.py?__path=/locket_gold.sgmodule"
     },
     {
-      "source": "/js/(.*)",
-      "destination": "/api/index.py"
+      "source": "/js/:rest*",
+      "destination": "/api/index.py?__path=/js/:rest*"
     },
     {
       "source": "/changeProfileInfo",
-      "destination": "/api/index.py"
+      "destination": "/api/index.py?__path=/changeProfileInfo"
     },
     {
       "source": "/generateFilteredImage",
-      "destination": "/api/index.py"
+      "destination": "/api/index.py?__path=/generateFilteredImage"
     },
     {
       "source": "/generateCaption",
-      "destination": "/api/index.py"
+      "destination": "/api/index.py?__path=/generateCaption"
     },
     {
-      "source": "/locket-filters/(.*)",
-      "destination": "/api/index.py"
+      "source": "/locket-filters/:rest*",
+      "destination": "/api/index.py?__path=/locket-filters/:rest*"
     },
     {
-      "source": "/thumbnails/(.*)",
-      "destination": "/api/index.py"
+      "source": "/thumbnails/:rest*",
+      "destination": "/api/index.py?__path=/thumbnails/:rest*"
     },
     {
-      "source": "/api/(.*)",
-      "destination": "/api/index.py"
+      "source": "/api/:rest*",
+      "destination": "/api/index.py?__path=/api/:rest*"
     },
     {
-      "source": "/v1/(.*)",
-      "destination": "/api/index.py"
+      "source": "/v1/:rest*",
+      "destination": "/api/index.py?__path=/v1/:rest*"
     },
     {
       "source": "/admin",

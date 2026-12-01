@@ -269,11 +269,16 @@ class handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.end_cors_headers("text/plain")
 
-    def do_GET(self):
+    def _resolve_request(self):
         parsed = urllib.parse.urlparse(self.path)
-        path = parsed.path
         query = urllib.parse.parse_qs(parsed.query)
+        raw_path = query.pop("__path", [None])[0] or self.headers.get("X-Matched-Path") or parsed.path
+        path = urllib.parse.urlparse(raw_path).path
         host = (self.headers.get("Host") or "").lower()
+        return path, query, host
+
+    def do_GET(self):
+        path, query, host = self._resolve_request()
 
         # DoH endpoint
         if path.startswith("/dns-query"):
@@ -316,30 +321,6 @@ class handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.end_cors_headers("application/json")
             self.wfile.write(json.dumps({"status": "ok"}).encode("utf-8"))
-            return
-
-        if path.endswith("generateFilteredImage"):
-            try:
-                payload = json.loads(body.decode("utf-8")) if body else {}
-            except Exception:
-                payload = {}
-            base_url = f"https://{host}" if host else "https://locket-gold.vercel.app"
-            auth = self.headers.get("Authorization") or self.headers.get("authorization") or ""
-            code, resp_data = locket_filter_engine.handle_generate_filtered_image(payload, auth, base_url)
-            self.send_response(code)
-            self.end_cors_headers("application/json; charset=utf-8")
-            self.wfile.write(json.dumps(resp_data, ensure_ascii=False).encode("utf-8"))
-            return
-
-        if path.endswith("generateCaption"):
-            try:
-                payload = json.loads(body.decode("utf-8")) if body else {}
-            except Exception:
-                payload = {}
-            code, resp_data = locket_filter_engine.handle_generate_caption(payload)
-            self.send_response(code)
-            self.end_cors_headers("application/json; charset=utf-8")
-            self.wfile.write(json.dumps(resp_data, ensure_ascii=False).encode("utf-8"))
             return
 
         # MobileConfig Profile generator
@@ -486,9 +467,7 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(b"404 Not Found")
 
     def do_POST(self):
-        parsed = urllib.parse.urlparse(self.path)
-        path = parsed.path
-        host = (self.headers.get("Host") or "").lower()
+        path, _, host = self._resolve_request()
         content_len = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(content_len) if content_len > 0 else b""
 
