@@ -7,7 +7,7 @@ import os
 import base64
 import datetime
 from cryptography import x509
-from cryptography.x509.oid import NameOID
+from cryptography.x509.oid import NameOID, ExtendedKeyUsageOID
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 
@@ -107,6 +107,7 @@ def generate_server_cert(extra_ips=None, extra_domains=None):
     import ipaddress
     san_list = [
         x509.DNSName("api.revenuecat.com"),
+        x509.DNSName("api.rc-backup.com"),
         x509.DNSName("firebaseremoteconfig.googleapis.com"),
         x509.DNSName("localhost"),
         x509.IPAddress(ipaddress.IPv4Address("127.0.0.1")),
@@ -131,8 +132,26 @@ def generate_server_cert(extra_ips=None, extra_domains=None):
         .public_key(server_key.public_key())
         .serial_number(x509.random_serial_number())
         .not_valid_before(now - datetime.timedelta(days=1))
-        .not_valid_after(now + datetime.timedelta(days=1825))
+        .not_valid_after(now + datetime.timedelta(days=397))
         .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+        .add_extension(
+            x509.KeyUsage(
+                digital_signature=True,
+                content_commitment=False,
+                key_encipherment=True,
+                data_encipherment=False,
+                key_agreement=False,
+                key_cert_sign=False,
+                crl_sign=False,
+                encipher_only=False,
+                decipher_only=False,
+            ),
+            critical=True,
+        )
+        .add_extension(
+            x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]),
+            critical=False,
+        )
         .add_extension(x509.SubjectAlternativeName(san_list), critical=False)
         .sign(ca_key, hashes.SHA256())
     )

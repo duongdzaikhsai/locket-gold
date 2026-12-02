@@ -152,3 +152,18 @@ body {
         transition: none !important;
     }
 }
+
+/* Photobooth Camera Flash & Mirror */
+@keyframes pbFlashAnim {
+    0% { opacity: 0.92; }
+    100% { opacity: 0; }
+}
+
+.pb-flash-active {
+    animation: pbFlashAnim 0.32s ease-out forwards;
+}
+
+.pb-mirror {
+    transform: scaleX(-1);
+}
+

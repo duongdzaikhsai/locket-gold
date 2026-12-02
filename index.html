@@ -328,7 +328,97 @@
                     <div id="loginStatusMsg" class="hidden mt-3 p-3 rounded-xl text-xs font-semibold"></div>
                 </div>
 
-                <!-- Step 2: Select Video/Photo & Caption -->
+                <!-- Step 2: Photobooth & AI Filter Studio -->
+                <div class="mt-5 bg-slate-900/90 border border-slate-800 rounded-2xl p-4 sm:p-5 relative z-10 space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <span class="text-xs font-extrabold text-amber-400 uppercase tracking-wider">📸 Studio Photobooth & Filter AI (Chụp / Chỉnh Ảnh Đăng Thẳng Locket)</span>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Chụp 1 tấm hoặc ghép 4 tấm Photobooth, áp bộ lọc màu & AI Beauty rồi đẩy thẳng vào khung đăng bên dưới.</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" onclick="startPhotoboothCamera()" id="btnStartCam"
+                                    class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer transition-all">
+                                📷 Mở Camera
+                            </button>
+                            <button type="button" onclick="flipPhotoboothCamera()" id="btnFlipCam" class="hidden px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs cursor-pointer">
+                                🔄 Đổi Cam
+                            </button>
+                            <button type="button" onclick="stopPhotoboothCamera()" id="btnStopCam" class="hidden px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-bold text-xs cursor-pointer">
+                                ⏹ Tắt Cam
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="studioWorkspace" class="hidden grid grid-cols-1 md:grid-cols-12 gap-4 pt-2 border-t border-slate-800">
+                        <!-- Camera / Output Preview -->
+                        <div class="md:col-span-5 flex flex-col items-center">
+                            <div class="relative w-full max-w-[260px] aspect-square rounded-2xl overflow-hidden bg-black border border-slate-700 flex items-center justify-center">
+                                <video id="pbCameraVideo" autoplay playsinline muted class="w-full h-full object-cover"></video>
+                                <canvas id="pbResultCanvas" class="hidden w-full h-full object-contain bg-slate-950"></canvas>
+                                <div id="pbCountdownOverlay" class="hidden absolute inset-0 bg-black/45 flex items-center justify-center text-6xl font-black text-amber-400 drop-shadow-lg">3</div>
+                                <div id="pbFlashOverlay" class="hidden absolute inset-0 bg-white pointer-events-none"></div>
+                                <div id="pbShotBadge" class="hidden absolute top-2.5 left-2.5 px-2.5 py-1 rounded-full bg-black/75 text-amber-300 text-[10px] font-black">0 / 4</div>
+                            </div>
+
+                            <div class="mt-3 flex flex-wrap gap-2 w-full max-w-[260px]">
+                                <button type="button" onclick="capturePhotoboothSession()" id="btnPbCapture"
+                                        class="flex-1 py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-black text-xs shadow-md cursor-pointer active:scale-95">
+                                    📸 Bắt Đầu Chụp
+                                </button>
+                                <button type="button" onclick="retakePhotobooth()" id="btnPbRetake" class="hidden py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs cursor-pointer">
+                                    🔁 Chụp Lại
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Layout, Frame & AI Filters -->
+                        <div class="md:col-span-7 space-y-3.5 text-xs">
+                            <div>
+                                <span class="block text-[11px] text-slate-400 font-bold mb-1.5">1. Kiểu Chụp Photobooth:</span>
+                                <div class="grid grid-cols-3 gap-2">
+                                    <button type="button" onclick="setPbLayout('single')" data-pb-layout="single" class="pb-layout-btn py-2 px-2.5 rounded-xl bg-slate-800 border border-amber-400 text-amber-300 font-extrabold cursor-pointer">1 Tấm Vuông</button>
+                                    <button type="button" onclick="setPbLayout('grid2x2')" data-pb-layout="grid2x2" class="pb-layout-btn py-2 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-300 font-bold cursor-pointer">Lưới 2x2 (4 tấm)</button>
+                                    <button type="button" onclick="setPbLayout('strip1x4')" data-pb-layout="strip1x4" class="pb-layout-btn py-2 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-300 font-bold cursor-pointer">Dải 1x4 (4 tấm)</button>
+                                </div>
+                            </div>
+
+                            <div>
+                                <span class="block text-[11px] text-slate-400 font-bold mb-1.5">2. Màu Khung Photobooth:</span>
+                                <div class="flex flex-wrap gap-2">
+                                    <button type="button" onclick="setPbFrame('gold')" data-pb-frame="gold" class="pb-frame-btn px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-black ring-2 ring-white cursor-pointer">💛 Gold VIP</button>
+                                    <button type="button" onclick="setPbFrame('dark')" data-pb-frame="dark" class="pb-frame-btn px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-600 text-white font-bold cursor-pointer">🖤 Đen Luxury</button>
+                                    <button type="button" onclick="setPbFrame('pink')" data-pb-frame="pink" class="pb-frame-btn px-3 py-1.5 rounded-lg bg-pink-400 text-slate-950 font-bold cursor-pointer">🩷 Hồng Pastel</button>
+                                    <button type="button" onclick="setPbFrame('white')" data-pb-frame="white" class="pb-frame-btn px-3 py-1.5 rounded-lg bg-white text-slate-900 font-bold cursor-pointer">🤍 Trắng</button>
+                                </div>
+                            </div>
+
+                            <div>
+                                <span class="block text-[11px] text-slate-400 font-bold mb-1.5">3. Bộ Lọc AI & Màu Nghệ Thuật:</span>
+                                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                                    <button type="button" onclick="setPbFilter('none')" data-pb-filter="none" class="pb-filter-btn py-2 px-2.5 rounded-xl bg-slate-800 border border-amber-400 text-amber-300 font-extrabold cursor-pointer">✨ Gốc</button>
+                                    <button type="button" onclick="setPbFilter('ai_beauty')" data-pb-filter="ai_beauty" class="pb-filter-btn py-2 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-200 font-bold cursor-pointer">🪄 AI Làm Đẹp</button>
+                                    <button type="button" onclick="setPbFilter('film_warm')" data-pb-filter="film_warm" class="pb-filter-btn py-2 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-200 font-bold cursor-pointer">🎞️ Film Kodak</button>
+                                    <button type="button" onclick="setPbFilter('cyberpunk')" data-pb-filter="cyberpunk" class="pb-filter-btn py-2 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-200 font-bold cursor-pointer">🌆 Cyberpunk</button>
+                                    <button type="button" onclick="setPbFilter('bw_noir')" data-pb-filter="bw_noir" class="pb-filter-btn py-2 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-200 font-bold cursor-pointer">🎬 Đen Trắng</button>
+                                    <button type="button" onclick="setPbFilter('anime_pop')" data-pb-filter="anime_pop" class="pb-filter-btn py-2 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-200 font-bold cursor-pointer">🎨 AI Anime</button>
+                                </div>
+                            </div>
+
+                            <div id="pbCameraErr" class="hidden p-2.5 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-200 font-semibold"></div>
+
+                            <div class="flex flex-col sm:flex-row gap-2">
+                                <button type="button" onclick="runAiEnhanceOnPhotobooth()" id="btnAiEnhancePb" class="hidden flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-rose-500 hover:from-amber-300 hover:to-rose-400 text-slate-950 font-black text-xs shadow-lg cursor-pointer transition-all">
+                                    ✨ Render AI (API Key)
+                                </button>
+                                <button type="button" onclick="applyPhotoboothToUploader()" id="btnUsePbPhoto" class="hidden flex-1 py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs shadow-lg cursor-pointer transition-all">
+                                    ✅ Dùng Ảnh Này Để Đăng Locket Ngay
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 3: Select Video/Photo & Caption -->
                 <div class="mt-5 grid grid-cols-1 md:grid-cols-12 gap-5 relative z-10">
                     <div class="md:col-span-5 flex flex-col items-center justify-center bg-slate-900 border-2 border-dashed border-slate-700 hover:border-amber-400/70 rounded-2xl p-4 transition-all">
                         <div class="relative w-full max-w-[240px] aspect-square rounded-2xl overflow-hidden bg-slate-950 border border-slate-800 flex items-center justify-center cursor-pointer"
@@ -389,6 +479,14 @@
                                     <button type="button" onclick="selectCaptionStyle('vietnam')" data-style="vietnam" class="style-btn px-3 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-red-600 to-amber-400 text-white opacity-75 hover:opacity-100 flex items-center justify-center gap-1.5 cursor-pointer"><svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg><span>Việt Nam</span></button>
                                 </div>
                             </div>
+                        </div>
+
+                        <div class="mt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800">
+                            <span class="text-[11px] text-slate-300 font-bold">⏱️ Giới hạn thời lượng Video:</span>
+                            <select id="videoMaxDurationSelect" class="px-3 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-amber-300 text-xs font-extrabold focus:outline-none focus:border-amber-400 cursor-pointer">
+                                <option value="30" selected>Dưới 30 giây (Tự hạ 10s nếu Locket chặn)</option>
+                                <option value="10">Dưới 10 giây (An toàn 100%)</option>
+                            </select>
                         </div>
 
                         <div id="uploadProgressWrap" class="hidden space-y-1.5">

@@ -1205,6 +1205,114 @@ function uploadViaServerFallback(bucket, objectName, blob, contentType, idToken,
     });
 }
 
+async function getVideoDurationSeconds(file) {
+    return new Promise((resolve) => {
+        const v = document.createElement('video');
+        v.preload = 'metadata';
+        const url = URL.createObjectURL(file);
+        v.onloadedmetadata = () => {
+            const dur = isFinite(v.duration) ? v.duration : 0;
+            URL.revokeObjectURL(url);
+            resolve(dur);
+        };
+        v.onerror = () => {
+            URL.revokeObjectURL(url);
+            resolve(0);
+        };
+        v.src = url;
+    });
+}
+
+async function trimVideoToMaxSecondsJS(file, maxSeconds, onProgress) {
+    const dur = await getVideoDurationSeconds(file);
+    if (!dur || dur <= maxSeconds + 0.2) {
+        return file;
+    }
+    if (typeof MediaRecorder === 'undefined') {
+        return file;
+    }
+
+    return new Promise((resolve) => {
+        const vid = document.createElement('video');
+        vid.muted = false;
+        vid.playsInline = true;
+        vid.crossOrigin = 'anonymous';
+        const url = URL.createObjectURL(file);
+        vid.src = url;
+
+        vid.onloadedmetadata = () => {
+            const w = Math.min(vid.videoWidth || 720, 720);
+            const h = Math.round((vid.videoHeight || 720) * (w / (vid.videoWidth || 720)));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+
+            let stream = canvas.captureStream(30);
+            try {
+                const vStream = vid.captureStream ? vid.captureStream(30) : (vid.mozCaptureStream ? vid.mozCaptureStream(30) : null);
+                if (vStream) {
+                    const audioTracks = vStream.getAudioTracks();
+                    if (audioTracks && audioTracks.length > 0) {
+                        stream = new MediaStream([...stream.getVideoTracks(), ...audioTracks]);
+                    }
+                }
+            } catch (e) {}
+
+            const mimeOpts = ['video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'];
+            const chosenMime = mimeOpts.find(m => MediaRecorder.isTypeSupported(m)) || '';
+            const rec = chosenMime ? new MediaRecorder(stream, { mimeType: chosenMime }) : new MediaRecorder(stream);
+            const chunks = [];
+            rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+            rec.onstop = () => {
+                URL.revokeObjectURL(url);
+                const outType = chosenMime.includes('mp4') ? 'video/mp4' : 'video/webm';
+                const outExt = outType === 'video/mp4' ? 'mp4' : 'webm';
+                const blob = new Blob(chunks, { type: outType });
+                resolve(new File([blob], `trimmed_${maxSeconds}s.${outExt}`, { type: outType }));
+            };
+
+            let stopped = false;
+            const drawTick = () => {
+                if (stopped) return;
+                if (vid.currentTime >= maxSeconds || vid.ended) {
+                    stopped = true;
+                    vid.pause();
+                    if (rec.state !== 'inactive') rec.stop();
+                    return;
+                }
+                ctx.drawImage(vid, 0, 0, w, h);
+                if (typeof onProgress === 'function') {
+                    onProgress(Math.min(100, Math.round((vid.currentTime / maxSeconds) * 100)));
+                }
+                requestAnimationFrame(drawTick);
+            };
+
+            vid.volume = 0.01;
+            rec.start(250);
+            vid.play().then(() => {
+                requestAnimationFrame(drawTick);
+            }).catch(() => {
+                URL.revokeObjectURL(url);
+                resolve(file);
+            });
+
+            setTimeout(() => {
+                if (!stopped) {
+                    stopped = true;
+                    vid.pause();
+                    if (rec.state !== 'inactive') rec.stop();
+                }
+            }, (maxSeconds + 1.5) * 1000);
+        };
+
+        vid.onerror = () => {
+            URL.revokeObjectURL(url);
+            resolve(file);
+        };
+    });
+}
+
 async function uploadAndPostMoment() {
     const resBox = document.getElementById('uploadResultBox');
     const progWrap = document.getElementById('uploadProgressWrap');
@@ -1273,12 +1381,24 @@ async function uploadAndPostMoment() {
             }
         );
 
-        // 3. If video, normalize audio/container (ISO MP4 AAC v0 + FastStart) & upload to gs://locket-video
+        // 3. If video, check max duration (30s or 10s), trim if needed, normalize audio & upload
         let videoUrl = '';
+        let origDuration = 0;
+        let maxSec = parseInt(document.getElementById('videoMaxDurationSelect')?.value || '30', 10);
         if (isVideo) {
+            origDuration = await getVideoDurationSeconds(selectedMediaFile);
+            let sourceVideoFile = selectedMediaFile;
+            if (origDuration > maxSec + 0.2) {
+                if (progLbl) progLbl.textContent = `Video dài ${origDuration.toFixed(1)}s — đang cắt tự động xuống ${maxSec}s...`;
+                sourceVideoFile = await trimVideoToMaxSecondsJS(selectedMediaFile, maxSec, (pct) => {
+                    const mapped = 20 + Math.round(pct * 0.15);
+                    if (progBar) progBar.style.width = `${mapped}%`;
+                    if (progPct) progPct.textContent = `${mapped}%`;
+                });
+            }
             if (progLbl) progLbl.textContent = 'Đang chuẩn hóa luồng âm thanh AAC FastStart (để mọi người đều nghe được tiếng)...';
-            const normVid = await remuxVideoForLocketAudioJS(selectedMediaFile);
-            const uploadBlob = normVid.blob || selectedMediaFile;
+            const normVid = await remuxVideoForLocketAudioJS(sourceVideoFile);
+            const uploadBlob = normVid.blob || sourceVideoFile;
             const uploadExt = normVid.ext || 'mp4';
             const uploadMime = normVid.contentType || 'video/mp4';
             const videoPath = `users/${uid}/moments/videos/${momentKey}.${uploadExt}`;
@@ -1290,7 +1410,7 @@ async function uploadAndPostMoment() {
                 uploadMime,
                 idToken,
                 (pct, loaded) => {
-                    const mapped = 20 + Math.round(pct * 0.7);
+                    const mapped = 35 + Math.round(pct * 0.55);
                     const loadedMb = (loaded / (1024 * 1024)).toFixed(1);
                     if (progLbl) progLbl.textContent = `Đang tải Video có tiếng lên Locket Cloud (${loadedMb}MB / ${totalMb}MB)...`;
                     if (progBar) progBar.style.width = `${mapped}%`;
@@ -1315,47 +1435,66 @@ async function uploadAndPostMoment() {
             show_personally: false,
             analytics: {
                 platform: 'ios',
-                is_video_long: true
+                is_video_long: isVideo ? (Math.min(origDuration || maxSec, maxSec) > 10) : false
             }
         };
         if (videoUrl) momentData.video_url = videoUrl;
         if (captionVal) momentData.caption = captionVal;
         if (overlays.length > 0) momentData.overlays = overlays;
 
-        let directPostRes;
-        try {
-            directPostRes = await fetch('https://api.locketcamera.com/postMomentV2', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${idToken}`
-                },
-                body: JSON.stringify({ data: momentData })
-            });
-        } catch (e) {
-            const base = (window.location.protocol === 'file:') ? 'http://127.0.0.1' : '';
-            directPostRes = await fetch(`${base}/api/locket/post-moment`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-Locket-Token': idToken
-                },
-                body: JSON.stringify({ data: momentData })
-            });
-        }
-
-        if (!directPostRes.ok) {
-            const base = (window.location.protocol === 'file:') ? 'http://127.0.0.1' : '';
+        const callPostMoment = async (payloadData) => {
+            let res;
             try {
-                directPostRes = await fetch(`${base}/api/locket/post-moment`, {
+                res = await fetch('https://api.locketcamera.com/postMomentV2', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${idToken}`
+                    },
+                    body: JSON.stringify({ data: payloadData })
+                });
+            } catch (e) {
+                const base = (window.location.protocol === 'file:') ? 'http://127.0.0.1' : '';
+                res = await fetch(`${base}/api/locket/post-moment`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
                         'X-Locket-Token': idToken
                     },
-                    body: JSON.stringify({ data: momentData })
+                    body: JSON.stringify({ data: payloadData })
                 });
-            } catch (e) {}
+            }
+            if (!res.ok) {
+                const base = (window.location.protocol === 'file:') ? 'http://127.0.0.1' : '';
+                try {
+                    res = await fetch(`${base}/api/locket/post-moment`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-Locket-Token': idToken
+                        },
+                        body: JSON.stringify({ data: payloadData })
+                    });
+                } catch (e) {}
+            }
+            return res;
+        };
+
+        let directPostRes = await callPostMoment(momentData);
+
+        // Automatic 10s fallback if 30s video was rejected by Locket API
+        if (!directPostRes.ok && isVideo && maxSec > 10 && (origDuration > 10 || origDuration === 0)) {
+            if (progLbl) progLbl.textContent = 'Locket từ chối video >10s — đang tự động cắt xuống 10s và đăng lại...';
+            const trimmed10 = await trimVideoToMaxSecondsJS(selectedMediaFile, 10);
+            const norm10 = await remuxVideoForLocketAudioJS(trimmed10);
+            const blob10 = norm10.blob || trimmed10;
+            const ext10 = norm10.ext || 'mp4';
+            const mime10 = norm10.contentType || 'video/mp4';
+            const path10 = `users/${uid}/moments/videos/${momentKey}_10s.${ext10}`;
+            const url10 = await uploadBlobToFirebaseStorage('locket-video', path10, blob10, mime10, idToken);
+            momentData.video_url = url10;
+            momentData.analytics.is_video_long = false;
+            directPostRes = await callPostMoment(momentData);
         }
 
         if (directPostRes.ok) {
@@ -1686,10 +1825,45 @@ function saveOrderToLocalStore(orderObj) {
     } catch (e) {}
 }
 
-function confirmPaymentAndUnlock() {
+async function confirmPaymentAndUnlock() {
     if (!activeProfileUser || !currentOrder) return;
+    const btnPay = document.getElementById('btnConfirmPay');
+    if (btnPay) {
+        btnPay.disabled = true;
+        btnPay.textContent = '⏳ Đang kích hoạt chứng chỉ...';
+    }
+
+    let serverExpiry = '';
+    let serverActivatedAt = '';
+    if (!window.location.hostname.includes('github.io') && window.location.protocol !== 'file:') {
+        try {
+            const res = await fetchWithTimeout('/api/activate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    uid: activeProfileUser.uid,
+                    username: activeProfileUser.username,
+                    full_name: activeProfileUser.full_name,
+                    avatar: activeProfileUser.avatar,
+                    token: activeProfileUser.token,
+                    plan: currentOrder.planKey
+                })
+            }, 4000);
+            if (res.ok) {
+                const d = await res.json();
+                if (d && d.ok && d.user) {
+                    activeProfileUser.token = d.user.token || activeProfileUser.token;
+                    serverExpiry = d.user.expires_at || '';
+                    serverActivatedAt = d.user.activated_at || '';
+                }
+            }
+        } catch (e) {}
+    }
+
     currentOrder.status = 'paid';
     currentOrder.paidAt = new Date().toISOString();
+    if (serverActivatedAt) currentOrder.activatedAt = serverActivatedAt;
+    if (serverExpiry) currentOrder.expiresAt = serverExpiry;
     saveOrderToLocalStore(currentOrder);
 
     const directUrl = getDirectMobileconfigUrl(activeProfileUser);
@@ -1703,7 +1877,9 @@ function confirmPaymentAndUnlock() {
 
     if (av4) av4.src = activeProfileUser.avatar;
     if (t4) t4.innerHTML = `${SVG_ICONS.check}<span>Đã Kích Hoạt ${currentOrder.planName} cho @${activeProfileUser.username}!</span>`;
-    if (s4) s4.textContent = `UID: ${activeProfileUser.uid} • Mã đơn: ${currentOrder.orderCode}`;
+    const actDisplay = serverActivatedAt || new Date().toLocaleDateString('vi-VN');
+    const expLabel = serverExpiry ? ` • Hạn: ${serverExpiry}` : '';
+    if (s4) s4.textContent = `Đã mua Gold ngày: ${actDisplay}${expLabel} • Mã đơn: ${currentOrder.orderCode}`;
 
     if (mainBtn) {
         mainBtn.href = directUrl;
@@ -1711,6 +1887,7 @@ function confirmPaymentAndUnlock() {
         mainBtn.onclick = (e) => downloadDnsProfile(activeProfileUser.username, activeProfileUser.token, activeProfileUser.uid, e);
     }
     if (mainTxt) mainTxt.textContent = `TẢI CẤU HÌNH DNS CHO @${activeProfileUser.username}`;
+    if (btnPay) btnPay.disabled = false;
 
     goToWizardStep(4);
 }
@@ -1817,6 +1994,406 @@ function copyModuleUrl() {
             }
         }).catch(() => {});
     }
+}
+
+// -------------------------------------------------------------
+// Photobooth & AI Filter Studio (Web App)
+// -------------------------------------------------------------
+let pbStream = null;
+let pbFacingMode = 'user';
+let pbLayout = 'single';
+let pbFrame = 'gold';
+let pbFilter = 'none';
+let pbCapturedShots = [];
+let pbIsCapturing = false;
+
+const PB_CSS_FILTERS = {
+    none: 'none',
+    ai_beauty: 'brightness(1.08) contrast(1.04) saturate(1.14) blur(0.35px)',
+    film_warm: 'sepia(0.28) contrast(1.12) brightness(1.03) saturate(1.18)',
+    cyberpunk: 'contrast(1.25) saturate(1.6) hue-rotate(-14deg)',
+    bw_noir: 'grayscale(1) contrast(1.35) brightness(1.02)',
+    anime_pop: 'saturate(1.75) contrast(1.28) brightness(1.06)'
+};
+
+const PB_FRAMES = {
+    gold: { bg: '#f59e0b', text: '#0f172a', border: '#fde68a' },
+    dark: { bg: '#0f172a', text: '#fbbf24', border: '#334155' },
+    pink: { bg: '#f9a8d4', text: '#831843', border: '#fbcfe8' },
+    white: { bg: '#f8fafc', text: '#0f172a', border: '#cbd5e1' }
+};
+
+function showPbError(msg) {
+    const el = document.getElementById('pbCameraErr');
+    if (!el) return;
+    if (!msg) {
+        el.classList.add('hidden');
+        el.textContent = '';
+    } else {
+        el.textContent = msg;
+        el.classList.remove('hidden');
+    }
+}
+
+async function startPhotoboothCamera() {
+    showPbError('');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showPbError('⚠️ Trình duyệt không hỗ trợ Camera (trên điện thoại hãy mở web bằng HTTPS hoặc localhost).');
+        document.getElementById('studioWorkspace')?.classList.remove('hidden');
+        return;
+    }
+    try {
+        if (pbStream) {
+            pbStream.getTracks().forEach(t => t.stop());
+        }
+        pbStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: pbFacingMode, width: { ideal: 1080 }, height: { ideal: 1080 } },
+            audio: false
+        });
+        const vid = document.getElementById('pbCameraVideo');
+        if (vid) {
+            vid.srcObject = pbStream;
+            vid.classList.toggle('pb-mirror', pbFacingMode === 'user');
+            vid.style.filter = PB_CSS_FILTERS[pbFilter] || 'none';
+            vid.classList.remove('hidden');
+        }
+        document.getElementById('pbResultCanvas')?.classList.add('hidden');
+        document.getElementById('studioWorkspace')?.classList.remove('hidden');
+        document.getElementById('btnFlipCam')?.classList.remove('hidden');
+        document.getElementById('btnStopCam')?.classList.remove('hidden');
+        document.getElementById('btnStartCam')?.classList.add('hidden');
+        document.getElementById('btnPbRetake')?.classList.add('hidden');
+        document.getElementById('btnUsePbPhoto')?.classList.add('hidden');
+    } catch (err) {
+        document.getElementById('studioWorkspace')?.classList.remove('hidden');
+        showPbError('❌ Không mở được Camera: ' + err.message + ' (Hãy cấp quyền Camera hoặc mở qua HTTPS).');
+    }
+}
+
+function flipPhotoboothCamera() {
+    pbFacingMode = pbFacingMode === 'user' ? 'environment' : 'user';
+    startPhotoboothCamera();
+}
+
+function stopPhotoboothCamera() {
+    if (pbStream) {
+        pbStream.getTracks().forEach(t => t.stop());
+        pbStream = null;
+    }
+    document.getElementById('studioWorkspace')?.classList.add('hidden');
+    document.getElementById('btnFlipCam')?.classList.add('hidden');
+    document.getElementById('btnStopCam')?.classList.add('hidden');
+    document.getElementById('btnStartCam')?.classList.remove('hidden');
+}
+
+function setPbLayout(layout) {
+    pbLayout = layout;
+    document.querySelectorAll('.pb-layout-btn').forEach(btn => {
+        const active = btn.getAttribute('data-pb-layout') === layout;
+        btn.className = active
+            ? 'pb-layout-btn py-2 px-2.5 rounded-xl bg-slate-800 border border-amber-400 text-amber-300 font-extrabold cursor-pointer'
+            : 'pb-layout-btn py-2 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-300 font-bold cursor-pointer';
+    });
+    if (pbCapturedShots.length > 0 && !pbIsCapturing) {
+        renderPhotoboothComposite();
+    }
+}
+
+function setPbFrame(frame) {
+    pbFrame = frame;
+    document.querySelectorAll('.pb-frame-btn').forEach(btn => {
+        btn.classList.toggle('ring-2', btn.getAttribute('data-pb-frame') === frame);
+        btn.classList.toggle('ring-white', btn.getAttribute('data-pb-frame') === frame);
+    });
+    if (pbCapturedShots.length > 0 && !pbIsCapturing) {
+        renderPhotoboothComposite();
+    }
+}
+
+function setPbFilter(filterKey) {
+    pbFilter = filterKey;
+    document.querySelectorAll('.pb-filter-btn').forEach(btn => {
+        const active = btn.getAttribute('data-pb-filter') === filterKey;
+        btn.className = active
+            ? 'pb-filter-btn py-2 px-2.5 rounded-xl bg-slate-800 border border-amber-400 text-amber-300 font-extrabold cursor-pointer'
+            : 'pb-filter-btn py-2 px-2.5 rounded-xl bg-slate-950 border border-slate-700 text-slate-200 font-bold cursor-pointer';
+    });
+    const vid = document.getElementById('pbCameraVideo');
+    if (vid) vid.style.filter = PB_CSS_FILTERS[filterKey] || 'none';
+    if (pbCapturedShots.length > 0 && !pbIsCapturing) {
+        renderPhotoboothComposite();
+    }
+}
+
+function triggerPbFlash() {
+    const flash = document.getElementById('pbFlashOverlay');
+    if (!flash) return;
+    flash.classList.remove('hidden', 'pb-flash-active');
+    void flash.offsetWidth;
+    flash.classList.add('pb-flash-active');
+    setTimeout(() => flash.classList.add('hidden'), 350);
+}
+
+function sleepMs(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function grabRawCameraFrameCanvas() {
+    const vid = document.getElementById('pbCameraVideo');
+    const c = document.createElement('canvas');
+    c.width = 720;
+    c.height = 720;
+    const ctx = c.getContext('2d');
+    const vw = vid.videoWidth || 720;
+    const vh = vid.videoHeight || 720;
+    const side = Math.min(vw, vh);
+    const sx = (vw - side) / 2;
+    const sy = (vh - side) / 2;
+    ctx.save();
+    if (pbFacingMode === 'user') {
+        ctx.translate(720, 0);
+        ctx.scale(-1, 1);
+    }
+    ctx.drawImage(vid, sx, sy, side, side, 0, 0, 720, 720);
+    ctx.restore();
+    return c;
+}
+
+function applyPixelFilterToCanvas(canvas, filterKey) {
+    if (!filterKey || filterKey === 'none') return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const d = imgData.data;
+
+    for (let i = 0; i < d.length; i += 4) {
+        let r = d[i];
+        let g = d[i + 1];
+        let b = d[i + 2];
+
+        if (filterKey === 'ai_beauty') {
+            r = Math.min(255, r * 1.07 + 12);
+            g = Math.min(255, g * 1.05 + 9);
+            b = Math.min(255, b * 1.04 + 10);
+        } else if (filterKey === 'film_warm') {
+            const tr = 0.393 * r + 0.769 * g + 0.189 * b;
+            const tg = 0.349 * r + 0.686 * g + 0.168 * b;
+            const tb = 0.272 * r + 0.534 * g + 0.131 * b;
+            r = Math.min(255, r * 0.65 + tr * 0.35 + 8);
+            g = Math.min(255, g * 0.7 + tg * 0.3 + 3);
+            b = Math.min(255, b * 0.75 + tb * 0.25 - 6);
+        } else if (filterKey === 'cyberpunk') {
+            r = Math.min(255, r * 1.18 + 14);
+            g = Math.min(255, g * 0.92);
+            b = Math.min(255, b * 1.28 + 20);
+        } else if (filterKey === 'bw_noir') {
+            let luma = 0.299 * r + 0.587 * g + 0.114 * b;
+            luma = Math.min(255, Math.max(0, (luma - 128) * 1.35 + 128));
+            r = g = b = luma;
+        } else if (filterKey === 'anime_pop') {
+            const step = 36;
+            r = Math.min(255, Math.round((r * 1.15) / step) * step);
+            g = Math.min(255, Math.round((g * 1.12) / step) * step);
+            b = Math.min(255, Math.round((b * 1.15) / step) * step);
+        }
+
+        d[i] = Math.max(0, Math.min(255, r));
+        d[i + 1] = Math.max(0, Math.min(255, g));
+        d[i + 2] = Math.max(0, Math.min(255, b));
+    }
+    ctx.putImageData(imgData, 0, 0);
+}
+
+function renderPhotoboothComposite() {
+    const outCanvas = document.getElementById('pbResultCanvas');
+    if (!outCanvas || pbCapturedShots.length === 0) return;
+
+    const size = 1020;
+    outCanvas.width = size;
+    outCanvas.height = size;
+    const ctx = outCanvas.getContext('2d');
+    const theme = PB_FRAMES[pbFrame] || PB_FRAMES.gold;
+
+    ctx.fillStyle = theme.bg;
+    ctx.fillRect(0, 0, size, size);
+
+    const drawFilteredShot = (rawCanvas, dx, dy, dw, dh) => {
+        const tmp = document.createElement('canvas');
+        tmp.width = rawCanvas.width;
+        tmp.height = rawCanvas.height;
+        tmp.getContext('2d').drawImage(rawCanvas, 0, 0);
+        applyPixelFilterToCanvas(tmp, pbFilter);
+        ctx.drawImage(tmp, dx, dy, dw, dh);
+    };
+
+    if (pbLayout === 'single' || pbCapturedShots.length === 1) {
+        const pad = 28;
+        const inner = size - pad * 2;
+        drawFilteredShot(pbCapturedShots[0], pad, pad - 10, inner, inner - 36);
+    } else if (pbLayout === 'grid2x2') {
+        const pad = 32;
+        const gap = 20;
+        const cell = (size - pad * 2 - gap) / 2 - 16;
+        const coords = [
+            [pad, pad],
+            [pad + cell + gap + 32, pad],
+            [pad, pad + cell + gap],
+            [pad + cell + gap + 32, pad + cell + gap]
+        ];
+        for (let i = 0; i < 4; i++) {
+            const shot = pbCapturedShots[i % pbCapturedShots.length];
+            drawFilteredShot(shot, coords[i][0], coords[i][1], cell, cell);
+        }
+    } else if (pbLayout === 'strip1x4') {
+        const stripW = 340;
+        const startX = (size - stripW) / 2;
+        ctx.fillStyle = theme.border;
+        ctx.fillRect(startX - 10, 16, stripW + 20, size - 32);
+        ctx.fillStyle = theme.bg;
+        ctx.fillRect(startX, 24, stripW, size - 48);
+        const cell = 210;
+        const padX = startX + (stripW - cell) / 2;
+        for (let i = 0; i < 4; i++) {
+            const shot = pbCapturedShots[i % pbCapturedShots.length];
+            drawFilteredShot(shot, padX, 38 + i * (cell + 14), cell, cell);
+        }
+    }
+
+    // Photobooth Footer Stamp
+    const dateStr = new Date().toLocaleDateString('vi-VN');
+    ctx.fillStyle = theme.text;
+    ctx.font = 'bold 24px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`LOCKET GOLD PHOTOBOOTH • ${dateStr}`, size / 2, size - 24);
+
+    document.getElementById('pbCameraVideo')?.classList.add('hidden');
+    outCanvas.classList.remove('hidden');
+    document.getElementById('btnPbRetake')?.classList.remove('hidden');
+    document.getElementById('btnAiEnhancePb')?.classList.remove('hidden');
+    document.getElementById('btnUsePbPhoto')?.classList.remove('hidden');
+}
+
+async function runAiEnhanceOnPhotobooth() {
+    const outCanvas = document.getElementById('pbResultCanvas');
+    const btn = document.getElementById('btnAiEnhancePb');
+    if (!outCanvas || !btn) return;
+
+    showPbError('');
+    const origLabel = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = '⏳ Đang render AI...';
+
+    try {
+        const dataUrl = outCanvas.toDataURL('image/jpeg', 0.9);
+        const b64 = dataUrl.split(',')[1] || '';
+        const res = await fetchWithTimeout('/api/ai/filter', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image_b64: b64, style: pbFilter || 'ai_beauty' })
+        }, 25000);
+        const data = await res.json();
+        if (data && data.ok && data.image_b64) {
+            const img = new Image();
+            img.onload = () => {
+                const ctx = outCanvas.getContext('2d');
+                ctx.clearRect(0, 0, outCanvas.width, outCanvas.height);
+                ctx.drawImage(img, 0, 0, outCanvas.width, outCanvas.height);
+            };
+            img.src = `data:${data.mime_type || 'image/jpeg'};base64,${data.image_b64}`;
+        } else if (data && data.message) {
+            showPbError('ℹ️ ' + data.message);
+        }
+    } catch (e) {
+        showPbError('ℹ️ Đang dùng bộ lọc Canvas trực tiếp (' + e.message + ').');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = origLabel;
+    }
+}
+
+async function capturePhotoboothSession() {
+    if (pbIsCapturing || !pbStream) return;
+    pbIsCapturing = true;
+    pbCapturedShots = [];
+
+    const totalShots = pbLayout === 'single' ? 1 : 4;
+    const btn = document.getElementById('btnPbCapture');
+    const cdEl = document.getElementById('pbCountdownOverlay');
+    const badgeEl = document.getElementById('pbShotBadge');
+
+    if (btn) btn.disabled = true;
+    document.getElementById('pbCameraVideo')?.classList.remove('hidden');
+    document.getElementById('pbResultCanvas')?.classList.add('hidden');
+    document.getElementById('btnUsePbPhoto')?.classList.add('hidden');
+
+    try {
+        for (let s = 1; s <= totalShots; s++) {
+            if (badgeEl) {
+                badgeEl.textContent = `Ảnh ${s} / ${totalShots}`;
+                badgeEl.classList.remove('hidden');
+            }
+            for (let sec = 3; sec >= 1; sec--) {
+                if (cdEl) {
+                    cdEl.textContent = String(sec);
+                    cdEl.classList.remove('hidden');
+                }
+                await sleepMs(650);
+            }
+            cdEl?.classList.add('hidden');
+            triggerPbFlash();
+            pbCapturedShots.push(grabRawCameraFrameCanvas());
+            await sleepMs(350);
+        }
+        badgeEl?.classList.add('hidden');
+        renderPhotoboothComposite();
+    } finally {
+        pbIsCapturing = false;
+        if (btn) btn.disabled = false;
+        cdEl?.classList.add('hidden');
+    }
+}
+
+function retakePhotobooth() {
+    pbCapturedShots = [];
+    document.getElementById('pbResultCanvas')?.classList.add('hidden');
+    document.getElementById('pbCameraVideo')?.classList.remove('hidden');
+    document.getElementById('btnPbRetake')?.classList.add('hidden');
+    document.getElementById('btnUsePbPhoto')?.classList.add('hidden');
+}
+
+function applyPhotoboothToUploader() {
+    const outCanvas = document.getElementById('pbResultCanvas');
+    if (!outCanvas) return;
+    outCanvas.toBlob((blob) => {
+        if (!blob) return;
+        const file = new File([blob], `locket_photobooth_${Date.now()}.jpg`, { type: 'image/jpeg' });
+        selectedMediaFile = file;
+
+        const vidEl = document.getElementById('momentPreviewVideo');
+        const imgEl = document.getElementById('momentPreviewImg');
+        const emptyEl = document.getElementById('momentEmptyPlaceholder');
+        const infoBadge = document.getElementById('mediaInfoBadge');
+        const audioBadge = document.getElementById('audioStatusBadge');
+        const muteBtn = document.getElementById('btnTogglePreviewMute');
+
+        vidEl?.classList.add('hidden');
+        muteBtn?.classList.add('hidden');
+        audioBadge?.classList.add('hidden');
+        emptyEl?.classList.add('hidden');
+
+        if (imgEl) {
+            imgEl.src = URL.createObjectURL(file);
+            imgEl.classList.remove('hidden');
+        }
+        if (infoBadge) {
+            const kb = (file.size / 1024).toFixed(0);
+            infoBadge.textContent = `📸 Ảnh Photobooth (${kb} KB) — Sẵn sàng đăng Locket!`;
+            infoBadge.classList.remove('hidden');
+        }
+        updateLiveCaptionPreview();
+        document.getElementById('btnPostMoment')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 'image/jpeg', 0.92);
 }
 
 document.addEventListener('DOMContentLoaded', () => {

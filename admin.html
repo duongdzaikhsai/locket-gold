@@ -196,6 +196,7 @@
                             <div class="min-w-0">
                                 <div class="font-extrabold text-sm text-white truncate">${u.full_name || u.username} <span class="text-amber-400">@${u.username}</span></div>
                                 <div class="font-mono text-[11px] text-slate-400 truncate">UID: ${u.uid} • Token: ${u.token}</div>
+                                <div class="text-[11px] text-emerald-400 font-semibold mt-0.5">Đã mua Gold ngày: ${u.activated_at || '-'} • Hạn: ${u.expires_at || '-'}</div>
                             </div>
                         </div>
                         <a href="${dlUrl}" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs shrink-0 text-center">

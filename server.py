@@ -14,10 +14,11 @@ import json
 import base64
 import socket
 import ssl
+import datetime
 import threading
 import urllib.request
 import urllib.parse
-from http.server import HTTPServer, BaseHTTPRequestHandler
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 import certs
 import locket_features
 import locket_filter_engine
@@ -30,10 +31,37 @@ INDEX_PATH = os.path.join(BASE_DIR, "index.html")
 MEDIA_DIR = os.path.join(BASE_DIR, "media")
 os.makedirs(MEDIA_DIR, exist_ok=True)
 
+
+def load_env_file(env_path=None):
+    """Loads key=value pairs from .env into os.environ without external dependencies."""
+    target = env_path or os.path.join(BASE_DIR, ".env")
+    if not os.path.exists(target):
+        return
+    try:
+        with open(target, "r", encoding="utf-8") as f:
+            for line in f:
+                s = line.strip()
+                if not s or s.startswith("#") or "=" not in s:
+                    continue
+                k, v = s.split("=", 1)
+                k = k.strip()
+                v = v.strip().strip('"').strip("'")
+                if k and k not in os.environ:
+                    os.environ[k] = v
+    except Exception:
+        pass
+
+
+load_env_file()
+
 TARGET_SPOOF_DOMAINS = [
     "api.revenuecat.com",
+    "api.rc-backup.com",
     "firebaseremoteconfig.googleapis.com"
 ]
+
+# Maps client_ip -> (uid, expires_iso) for strictly verified DoH/Subscriber sessions
+ACTIVE_USER_BY_IP = {}
 
 
 def extract_jwt_uid(token):
@@ -116,24 +144,31 @@ def parse_dns_query_name(packet):
 
 
 def build_spoofed_dns_response(query_packet, spoof_ip):
-    """Builds synthesized DNS A-record response pointing to spoof_ip."""
+    """Builds synthesized DNS A-record response (or NODATA for non-A like AAAA/HTTPS)."""
     tx_id = query_packet[:2]
     flags = b"\x81\x80"  # Standard response, recursion available, no error
     qdcount = query_packet[4:6]
-    ancount = b"\x00\x01"
     nscount = b"\x00\x00"
     arcount = b"\x00\x00"
 
-    # Echo Question Section
+    # Echo Question Section and inspect QTYPE
     pos = 12
+    qtype = 1
     while pos < len(query_packet):
         l = query_packet[pos]
         if l == 0:
+            if pos + 3 <= len(query_packet):
+                qtype = int.from_bytes(query_packet[pos + 1:pos + 3], "big")
             pos += 5  # zero byte + 2 bytes qtype + 2 bytes qclass
             break
         pos += 1 + l
     question = query_packet[12:pos]
 
+    if qtype != 1:
+        # Return valid NODATA (ancount=0, RCODE=0) for AAAA/HTTPS/SVCB queries on iOS
+        return tx_id + flags + qdcount + b"\x00\x00" + nscount + arcount + question
+
+    ancount = b"\x00\x01"
     # Answer: Name pointer (0xc00c) -> Type A (1) -> Class IN (1) -> TTL (60s) -> Len (4) -> IP
     answer = (
         b"\xc0\x0c"
@@ -159,11 +194,12 @@ def forward_dns_upstream(query_packet, upstream_ip="1.1.1.1", upstream_port=53):
         s.close()
 
 
-def handle_doh_packet(query_packet, server_ip):
+def handle_doh_packet(query_packet, server_ip, allow_spoof=True):
     qname = parse_dns_query_name(query_packet)
-    for target in TARGET_SPOOF_DOMAINS:
-        if qname == target or qname.endswith("." + target):
-            return build_spoofed_dns_response(query_packet, server_ip)
+    if allow_spoof:
+        for target in TARGET_SPOOF_DOMAINS:
+            if qname == target or qname.endswith("." + target):
+                return build_spoofed_dns_response(query_packet, server_ip)
 
     upstream_resp = forward_dns_upstream(query_packet)
     if upstream_resp:
@@ -238,6 +274,7 @@ def build_mobileconfig_xml(username, token, base_url, ca_der_b64):
                 <key>SupplementalMatchDomains</key>
                 <array>
                     <string>api.revenuecat.com</string>
+                    <string>api.rc-backup.com</string>
                     <string>firebaseremoteconfig.googleapis.com</string>
                 </array>
             </dict>
@@ -265,10 +302,140 @@ def sign_mobileconfig_cms(xml_content):
 
 
 # -------------------------------------------------------------
+# License, Expiration & Strict Binding Helpers
+# -------------------------------------------------------------
+def compute_plan_expiry(plan_key):
+    import datetime
+    now = datetime.datetime.now(datetime.timezone.utc)
+    if plan_key == "free_3d":
+        exp = now + datetime.timedelta(days=3)
+        pkg = "Locket Gold (Dùng thử 3 ngày)"
+    elif plan_key == "1_year":
+        exp = now + datetime.timedelta(days=365)
+        pkg = "Locket Gold Pro (1 Năm)"
+    else:
+        # Lifetime -> 01/01/9999
+        exp = datetime.datetime(9999, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc)
+        pkg = "Locket Gold Pro (Vĩnh viễn 01/01/9999)"
+    return pkg, exp.strftime("%Y-%m-%d %H:%M:%S"), exp.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def parse_expiry_dt(user_dict):
+    import datetime
+    raw = (user_dict.get("expires_iso") or user_dict.get("expires_at") or "").strip()
+    if not raw:
+        return None
+    for fmt in ("%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+        try:
+            dt = datetime.datetime.strptime(raw, fmt)
+            return dt.replace(tzinfo=datetime.timezone.utc)
+        except ValueError:
+            continue
+    return None
+
+
+def is_user_license_active(user_dict):
+    import datetime
+    if not isinstance(user_dict, dict):
+        return False
+    exp = parse_expiry_dt(user_dict)
+    if exp is None:
+        return False
+    return datetime.datetime.now(datetime.timezone.utc) < exp
+
+
+def find_valid_user_by_token(token):
+    clean = (token or "").strip().lower()
+    if not clean:
+        return None
+    st = load_status()
+    for u in st.get("users", []):
+        if isinstance(u, dict) and str(u.get("token") or "").strip().lower() == clean:
+            if is_user_license_active(u):
+                return u
+            return None
+    return None
+
+
+def find_valid_user_by_uid_or_username(identifier):
+    clean = (identifier or "").strip()
+    if not clean:
+        return None
+    st = load_status()
+    for u in st.get("users", []):
+        if not isinstance(u, dict):
+            continue
+        uid = str(u.get("uid") or "").strip()
+        uname = str(u.get("username") or "").strip().lower()
+        if clean == uid or clean.lower() == uname:
+            if is_user_license_active(u):
+                return u
+            return None
+    return None
+
+
+def upsert_user_license(uid, username, full_name="", avatar="", token="", plan_key="lifetime"):
+    import datetime
+    st = load_status()
+    users = st.setdefault("users", [])
+    pkg, exp_str, exp_iso = compute_plan_expiry(plan_key)
+    now_dt = datetime.datetime.now(datetime.timezone.utc)
+    now_str = now_dt.strftime("%Y-%m-%d %H:%M:%S")
+    now_iso = now_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    tok = (token or uid[:12]).lower()
+    entry = {
+        "uid": uid,
+        "username": username,
+        "full_name": full_name or username,
+        "avatar": avatar,
+        "token": tok,
+        "plan": plan_key,
+        "package": pkg,
+        "activated_at": now_str,
+        "activated_iso": now_iso,
+        "expires_at": exp_str,
+        "expires_iso": exp_iso,
+        "has_session": False,
+    }
+    replaced = False
+    for idx, u in enumerate(users):
+        if isinstance(u, dict) and (u.get("uid") == uid or str(u.get("username") or "").lower() == username.lower()):
+            users[idx] = entry
+            replaced = True
+            break
+    if not replaced:
+        users.insert(0, entry)
+    save_status(st)
+    register_vip_identifier(uid, username)
+    return entry
+
+
+def parse_activated_iso(user_dict):
+    import datetime
+    raw = (user_dict.get("activated_iso") or user_dict.get("activated_at") or "").strip()
+    if not raw:
+        return None
+    for fmt in ("%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d"):
+        try:
+            dt = datetime.datetime.strptime(raw, fmt)
+            return dt.replace(tzinfo=datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        except ValueError:
+            continue
+    return None
+
+
+# -------------------------------------------------------------
 # Mock Payload Responses
 # -------------------------------------------------------------
 def get_revenuecat_gold_response(app_user_id="anonymous"):
-    return locket_features.get_full_revenuecat_gold_response(app_user_id)
+    user = find_valid_user_by_uid_or_username(app_user_id)
+    if not user:
+        return locket_features.get_non_gold_revenuecat_response(app_user_id)
+    exp_iso = user.get("expires_iso") or "9999-01-01T00:00:00Z"
+    act_iso = parse_activated_iso(user)
+    return locket_features.get_full_revenuecat_gold_response(
+        app_user_id, expires_date=exp_iso, purchase_date=act_iso
+    )
 
 
 def get_firebase_remote_config_response(widget_frame_url=None):
@@ -306,6 +473,88 @@ def register_vip_identifier(uid="", username=""):
     return vips
 
 
+def proxy_and_merge_firebase_remote_config(method, full_path, req_headers, body=b"", widget_frame_url=None):
+    """Fetches real Firebase Remote Config so all Locket captions/overlays stay intact, then merges Gold overrides."""
+    gold_cfg = get_firebase_remote_config_response(widget_frame_url)
+    gold_entries = gold_cfg.get("entries", {})
+
+    target_url = f"https://firebaseremoteconfig.googleapis.com{full_path}"
+    fwd_headers = {}
+    for k, v in req_headers.items():
+        kl = k.lower()
+        if kl in ("host", "content-length", "if-none-match", "if-modified-since", "x-goog-if-none-match", "accept-encoding"):
+            continue
+        fwd_headers[k] = v
+
+    try:
+        req = urllib.request.Request(
+            target_url,
+            data=body if method == "POST" else None,
+            headers=fwd_headers,
+            method=method,
+        )
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            real_data = json.loads(resp.read().decode("utf-8"))
+        real_entries = real_data.get("entries")
+        if isinstance(real_entries, dict) and real_entries:
+            merged = dict(real_entries)
+            for k, v in gold_entries.items():
+                if k == "overlay_dynamic_captions":
+                    try:
+                        real_caps = json.loads(real_entries.get(k, "[]"))
+                        gold_caps = json.loads(v)
+                        combined = list(real_caps) if isinstance(real_caps, list) else []
+                        for item in gold_caps:
+                            if item not in combined:
+                                combined.append(item)
+                        merged[k] = json.dumps(combined)
+                    except Exception:
+                        merged[k] = v
+                elif k in ("feature_gates", "camera", "camera_roll", "video_config", "streak_config") and k in real_entries:
+                    try:
+                        real_obj = json.loads(real_entries[k])
+                        gold_obj = json.loads(v)
+                        if isinstance(real_obj, dict) and isinstance(gold_obj, dict):
+                            real_obj.update(gold_obj)
+                            merged[k] = json.dumps(real_obj, ensure_ascii=False)
+                        else:
+                            merged[k] = v
+                    except Exception:
+                        merged[k] = v
+                else:
+                    merged[k] = v
+            real_data["entries"] = merged
+            real_data["state"] = "UPDATE"
+            return real_data
+    except Exception:
+        pass
+    return gold_cfg
+
+
+def proxy_passthrough_revenuecat(method, full_path, req_headers, body=b""):
+    """Forwards non-subscriber RevenueCat endpoints (/offerings, /v1/config/app) to real RevenueCat."""
+    target_url = f"https://api.revenuecat.com{full_path}"
+    fwd_headers = {}
+    for k, v in req_headers.items():
+        kl = k.lower()
+        if kl in ("host", "content-length", "if-none-match", "if-modified-since", "x-revenuecat-etag", "accept-encoding"):
+            continue
+        fwd_headers[k] = v
+    req = urllib.request.Request(
+        target_url,
+        data=body if method == "POST" else None,
+        headers=fwd_headers,
+        method=method,
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            return resp.status, resp.read()
+    except urllib.error.HTTPError as he:
+        return he.code, he.read()
+    except Exception:
+        return 200, b"{}"
+
+
 # -------------------------------------------------------------
 # Unified Request Handler (HTTP + HTTPS MITM)
 # -------------------------------------------------------------
@@ -332,37 +581,61 @@ class UnifiedLocketHandler(BaseHTTPRequestHandler):
         query = urllib.parse.parse_qs(parsed.query)
         host = (self.headers.get("Host") or "").lower()
 
-        # 1. DoH DNS-over-HTTPS endpoint (/dns-query)
+        # 1. DoH DNS-over-HTTPS endpoint (/dns-query/<token>)
         if path.startswith("/dns-query"):
             dns_b64 = query.get("dns", [""])[0]
             if dns_b64:
-                # Base64URL decode
                 pad = len(dns_b64) % 4
                 if pad:
                     dns_b64 += "=" * (4 - pad)
                 query_packet = base64.urlsafe_b64decode(dns_b64)
                 lan_ip = get_local_lan_ip()
-                dns_resp = handle_doh_packet(query_packet, lan_ip)
+                parts = [p for p in path.split("/") if p]
+                doh_token = parts[1] if len(parts) >= 2 else ""
+                valid_u = find_valid_user_by_token(doh_token)
+                allow_spoof = valid_u is not None
+                if valid_u:
+                    ACTIVE_USER_BY_IP[self.client_address[0]] = valid_u["uid"]
+                dns_resp = handle_doh_packet(query_packet, lan_ip, allow_spoof=allow_spoof)
                 self.send_response(200)
                 self.end_cors_headers("application/dns-message")
                 self.wfile.write(dns_resp)
                 return
 
         # 2. RevenueCat Subscribers MITM
-        if "revenuecat" in host or path.startswith("/v1/subscribers"):
-            user_id = path.split("/")[-1] or "anonymous"
+        if "revenuecat" in host or "rc-backup" in host or path.startswith("/v1/subscribers"):
+            if path.endswith("/offerings") or "/product_entitlement_mapping" in path or path.startswith("/v1/config"):
+                code, raw = proxy_passthrough_revenuecat("GET", self.path, self.headers)
+                self.send_response(code)
+                self.end_cors_headers("application/json")
+                self.wfile.write(raw)
+                return
+            parts = [p for p in path.split("/") if p]
+            if "subscribers" in parts:
+                idx = parts.index("subscribers")
+                user_id = urllib.parse.unquote(parts[idx + 1]) if idx + 1 < len(parts) else "anonymous"
+            else:
+                user_id = urllib.parse.unquote(parts[-1]) if parts else "anonymous"
             resp_data = get_revenuecat_gold_response(user_id)
+            has_gold = bool(resp_data.get("subscriber", {}).get("entitlements"))
+            print(f"[RC GET] user_id={user_id} -> gold={has_gold}")
             self.send_response(200)
+            self.send_header("Cache-Control", "no-store")
             self.end_cors_headers("application/json")
             self.wfile.write(json.dumps(resp_data).encode("utf-8"))
             return
 
-        # 3. Firebase Remote Config MITM
+        # 3. Firebase Remote Config MITM (Merge real Locket captions + Gold overrides)
         if "firebaseremoteconfig" in host or "firebase:fetch" in path:
-            resp_data = get_firebase_remote_config_response()
+            resp_data = proxy_and_merge_firebase_remote_config("GET", self.path, self.headers)
+            payload_bytes = json.dumps(resp_data, ensure_ascii=False).encode("utf-8")
+            print(f"[Firebase GET] merged_keys={len(resp_data.get('entries', {}))}")
             self.send_response(200)
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+            self.send_header("Pragma", "no-cache")
+            self.send_header("ETag", f'"locket-gold-{len(payload_bytes):x}"')
             self.end_cors_headers("application/json")
-            self.wfile.write(json.dumps(resp_data).encode("utf-8"))
+            self.wfile.write(payload_bytes)
             return
 
         # 4. API /api/users
@@ -433,12 +706,22 @@ class UnifiedLocketHandler(BaseHTTPRequestHandler):
                 self.wfile.write(js_code.encode("utf-8"))
                 return
 
-        # 5. MobileConfig download endpoint
+        # 5. MobileConfig download endpoint (strictly bound to user & expiry)
         if path == "/locket_gold.mobileconfig":
-            token = query.get("token", ["vip"])[0]
-            username = query.get("username", ["VIP"])[0]
+            token = query.get("token", [""])[0].strip()
+            uid = query.get("uid", [""])[0].strip()
+            username = query.get("username", ["VIP"])[0].strip()
+            user = find_valid_user_by_token(token) or find_valid_user_by_uid_or_username(uid or username)
+            if not user:
+                self.send_response(403)
+                self.end_cors_headers("application/json")
+                self.wfile.write(json.dumps({"ok": False, "error": "Chứng chỉ chưa được kích hoạt hoặc đã hết hạn!"}).encode("utf-8"))
+                return
+            token = user["token"]
+            username = user["username"]
             st = load_status()
-            base_url = st.get("cf_url") or st.get("lan_url") or f"http://{get_local_lan_ip()}"
+            cf_url = (st.get("cf_url") or "").strip()
+            base_url = cf_url if cf_url.startswith("https://") else f"https://{get_local_lan_ip()}"
             ca_b64 = certs.get_ca_der_base64()
             xml = build_mobileconfig_xml(username, token, base_url, ca_b64)
             profile_data = sign_mobileconfig_cms(xml)
@@ -534,26 +817,155 @@ class UnifiedLocketHandler(BaseHTTPRequestHandler):
         # 1. DoH POST (application/dns-message)
         if path.startswith("/dns-query"):
             lan_ip = get_local_lan_ip()
-            dns_resp = handle_doh_packet(body, lan_ip)
+            parts = [p for p in path.split("/") if p]
+            doh_token = parts[1] if len(parts) >= 2 else ""
+            valid_u = find_valid_user_by_token(doh_token)
+            allow_spoof = valid_u is not None
+            if valid_u:
+                ACTIVE_USER_BY_IP[self.client_address[0]] = valid_u["uid"]
+            dns_resp = handle_doh_packet(body, lan_ip, allow_spoof=allow_spoof)
             self.send_response(200)
             self.end_cors_headers("application/dns-message")
             self.wfile.write(dns_resp)
             return
 
+        # 1b. Activate / Renew User License with exact expiration
+        if path == "/api/activate":
+            try:
+                payload = json.loads(body.decode("utf-8")) if body else {}
+                uid = (payload.get("uid") or "").strip()
+                username = (payload.get("username") or "").strip()
+                if not uid or not username:
+                    self.send_response(400)
+                    self.end_cors_headers("application/json")
+                    self.wfile.write(json.dumps({"ok": False, "error": "Thiếu uid hoặc username"}).encode("utf-8"))
+                    return
+                entry = upsert_user_license(
+                    uid=uid,
+                    username=username,
+                    full_name=payload.get("full_name", ""),
+                    avatar=payload.get("avatar", ""),
+                    token=payload.get("token", ""),
+                    plan_key=payload.get("plan", "lifetime"),
+                )
+                self.send_response(200)
+                self.end_cors_headers("application/json")
+                self.wfile.write(json.dumps({"ok": True, "user": entry}, ensure_ascii=False).encode("utf-8"))
+                return
+            except Exception as e:
+                self.send_response(500)
+                self.end_cors_headers("application/json")
+                self.wfile.write(json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
+                return
+
+        # 1c. AI Filter Render Endpoint (/api/ai/filter using AI_FILTER_API_KEY)
+        if path == "/api/ai/filter":
+            try:
+                payload = json.loads(body.decode("utf-8")) if body else {}
+                img_b64 = (payload.get("image_b64") or "").strip()
+                style = (payload.get("style") or "ai_beauty").strip()
+                api_key = (os.environ.get("AI_FILTER_API_KEY") or "").strip()
+                if not img_b64 or not api_key:
+                    self.send_response(200)
+                    self.end_cors_headers("application/json")
+                    self.wfile.write(json.dumps({"ok": False, "message": "Chưa có AI_FILTER_API_KEY hoặc ảnh đầu vào."}).encode("utf-8"))
+                    return
+
+                style_prompts = {
+                    "anime_pop": "Transform the photo into a vibrant high-quality modern anime illustration style while keeping the photobooth layout and pose intact.",
+                    "cyberpunk": "Apply a neon cyberpunk Tokyo night aesthetic with magenta and cyan rim lighting while preserving the person and photobooth frame.",
+                    "ai_beauty": "Apply natural studio portrait retouching with soft flattering skin glow and balanced lighting.",
+                    "film_warm": "Apply classic Kodak Portra 400 analog film color grading with subtle grain.",
+                    "bw_noir": "Apply high-contrast editorial black-and-white cinema photography grading.",
+                }
+                prompt_txt = style_prompts.get(style, style_prompts["ai_beauty"])
+                gem_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent"
+                gem_body = json.dumps({
+                    "contents": [{
+                        "parts": [
+                            {"text": prompt_txt},
+                            {"inlineData": {"mimeType": "image/jpeg", "data": img_b64}},
+                        ]
+                    }]
+                }).encode("utf-8")
+                req = urllib.request.Request(
+                    gem_url,
+                    data=gem_body,
+                    headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=22) as r:
+                    res_json = json.loads(r.read().decode("utf-8"))
+                out_b64 = ""
+                out_mime = "image/jpeg"
+                for cand in res_json.get("candidates", []):
+                    for part in cand.get("content", {}).get("parts", []):
+                        inline = part.get("inlineData") or part.get("inline_data")
+                        if inline and inline.get("data"):
+                            out_b64 = inline["data"]
+                            out_mime = inline.get("mimeType") or inline.get("mime_type") or "image/jpeg"
+                            break
+                    if out_b64:
+                        break
+                if out_b64:
+                    self.send_response(200)
+                    self.end_cors_headers("application/json")
+                    self.wfile.write(json.dumps({"ok": True, "image_b64": out_b64, "mime_type": out_mime}).encode("utf-8"))
+                else:
+                    self.send_response(200)
+                    self.end_cors_headers("application/json")
+                    self.wfile.write(json.dumps({"ok": False, "message": "Model không trả về ảnh, giữ nguyên bộ lọc Canvas."}).encode("utf-8"))
+                return
+            except Exception as e:
+                self.send_response(200)
+                self.end_cors_headers("application/json")
+                self.wfile.write(json.dumps({"ok": False, "message": f"AI API fallback ({str(e)[:80]})"}).encode("utf-8"))
+                return
+
         # 2. RevenueCat Subscribers (Receipt Verification POST)
-        if "revenuecat" in host or path.startswith("/v1/subscribers") or "receipts" in path:
-            resp_data = get_revenuecat_gold_response("app_store_verified")
+        if "revenuecat" in host or "rc-backup" in host or path.startswith("/v1/subscribers") or "receipts" in path:
+            if path.startswith("/v1/config") or path.endswith("/offerings"):
+                code, raw = proxy_passthrough_revenuecat("POST", self.path, self.headers, body)
+                self.send_response(code)
+                self.end_cors_headers("application/json")
+                self.wfile.write(raw)
+                return
+            user_id = ""
+            parts = [p for p in path.split("/") if p]
+            if "subscribers" in parts:
+                idx = parts.index("subscribers")
+                if idx + 1 < len(parts):
+                    user_id = urllib.parse.unquote(parts[idx + 1])
+            if not user_id:
+                user_id = (self.headers.get("X-RevenueCat-App-User-ID") or self.headers.get("x-revenuecat-app-user-id") or "").strip()
+            if not user_id and body:
+                try:
+                    p = json.loads(body.decode("utf-8"))
+                    user_id = (p.get("app_user_id") or p.get("user_id") or "").strip()
+                except Exception:
+                    pass
+            if not user_id or user_id.startswith("$RCAnonymousID"):
+                user_id = ACTIVE_USER_BY_IP.get(self.client_address[0], user_id or "anonymous")
+            resp_data = get_revenuecat_gold_response(user_id)
+            has_gold = bool(resp_data.get("subscriber", {}).get("entitlements"))
+            print(f"[RC POST] path={path} user_id={user_id} -> gold={has_gold}")
             self.send_response(200)
+            self.send_header("Cache-Control", "no-store")
             self.end_cors_headers("application/json")
             self.wfile.write(json.dumps(resp_data).encode("utf-8"))
             return
 
-        # 3. Firebase Remote Config fetch POST
+        # 3. Firebase Remote Config fetch POST (Merge real Locket captions + Gold overrides)
         if "firebaseremoteconfig" in host or "firebase:fetch" in path:
-            resp_data = get_firebase_remote_config_response()
+            resp_data = proxy_and_merge_firebase_remote_config("POST", self.path, self.headers, body)
+            payload_bytes = json.dumps(resp_data, ensure_ascii=False).encode("utf-8")
+            print(f"[Firebase POST] merged_keys={len(resp_data.get('entries', {}))}")
             self.send_response(200)
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate")
+            self.send_header("Pragma", "no-cache")
+            self.send_header("ETag", f'"locket-gold-{len(payload_bytes):x}"')
             self.end_cors_headers("application/json")
-            self.wfile.write(json.dumps(resp_data).encode("utf-8"))
+            self.wfile.write(payload_bytes)
             return
 
         # 3b. Profile Badge & VIP Registration POST
@@ -611,7 +1023,7 @@ class UnifiedLocketHandler(BaseHTTPRequestHandler):
                 password = payload.get("password", "").strip()
                 refresh_token = payload.get("refresh_token", "").strip()
 
-                FIREBASE_API_KEY = "AIzaSyCQngaaXQIfJaH0aS2l7REgIjD7nL431So"
+                FIREBASE_API_KEY = os.environ.get("FIREBASE_API_KEY") or "AIzaSyCQngaaXQIfJaH0aS2l7REgIjD7nL431So"
                 ios_headers = {
                     "Content-Type": "application/json",
                     "X-Ios-Bundle-Identifier": "com.locket.Locket",
@@ -915,16 +1327,24 @@ class UnifiedLocketHandler(BaseHTTPRequestHandler):
 # -------------------------------------------------------------
 # Server Runners (HTTP & HTTPS)
 # -------------------------------------------------------------
+class QuietThreadingHTTPServer(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        _, exc, _ = sys.exc_info()
+        if isinstance(exc, (ConnectionResetError, BrokenPipeError, ssl.SSLEOFError, ssl.SSLError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
+
+
 def run_http_server(host="0.0.0.0", port=80):
     try:
-        httpd = HTTPServer((host, port), UnifiedLocketHandler)
+        httpd = QuietThreadingHTTPServer((host, port), UnifiedLocketHandler)
         print(f"[+] HTTP Web & DoH Server listening on http://{host}:{port}")
         httpd.serve_forever()
     except PermissionError:
         fallback_port = 8080
         print(f"[!] Port {port} requires admin privilege. Falling back to port {fallback_port}...")
         sync_lan_status(fallback_port)
-        httpd = HTTPServer((host, fallback_port), UnifiedLocketHandler)
+        httpd = QuietThreadingHTTPServer((host, fallback_port), UnifiedLocketHandler)
         print(f"[+] HTTP Web & DoH Server listening on http://{host}:{fallback_port}")
         httpd.serve_forever()
 
@@ -935,14 +1355,14 @@ def run_https_server(host="0.0.0.0", port=443):
     context.load_cert_chain(certfile=certs.SERVER_CRT_PATH, keyfile=certs.SERVER_KEY_PATH)
 
     try:
-        httpd = HTTPServer((host, port), UnifiedLocketHandler)
+        httpd = QuietThreadingHTTPServer((host, port), UnifiedLocketHandler)
         httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
         print(f"[+] HTTPS MITM Mock Server listening on https://{host}:{port}")
         httpd.serve_forever()
     except PermissionError:
         fallback_port = 8443
         print(f"[!] Port {port} requires admin privilege. Falling back to port {fallback_port}...")
-        httpd = HTTPServer((host, fallback_port), UnifiedLocketHandler)
+        httpd = QuietThreadingHTTPServer((host, fallback_port), UnifiedLocketHandler)
         httpd.socket = context.wrap_socket(httpd.socket, server_side=True)
         print(f"[+] HTTPS MITM Mock Server listening on https://{host}:{fallback_port}")
         httpd.serve_forever()

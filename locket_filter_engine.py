@@ -253,11 +253,47 @@ def _render_step_preview(photo, step_num, total_shots, preset):
 
 def _apply_pillow_filter(photo, filter_id, prompt=""):
     fid = (filter_id or "").lower()
-    if "golden" in fid:
+    if fid in ("iphone_beauty_1", "iphone_beauty_2", "korean_glow", "milky_white"):
+        soft = photo.filter(ImageFilter.GaussianBlur(radius=1.2))
+        blended = Image.blend(photo, soft, 0.25)
+        bright = ImageEnhance.Brightness(blended).enhance(1.08 if fid != "milky_white" else 1.13)
+        return ImageEnhance.Color(bright).enhance(1.10 if fid == "korean_glow" else 1.05)
+    if fid == "film_vintage":
         r, g, b = photo.split()
-        r = r.point(lambda i: min(255, int(i * 1.12)))
-        b = b.point(lambda i: int(i * 0.85))
+        r = r.point(lambda i: min(255, int(i * 1.08 + 8)))
+        g = g.point(lambda i: min(255, int(i * 1.02 + 4)))
+        b = b.point(lambda i: max(0, int(i * 0.88)))
+        return ImageEnhance.Contrast(Image.merge("RGB", (r, g, b))).enhance(1.10)
+    if fid in ("spring_peach", "spring_sun"):
+        r, g, b = photo.split()
+        r = r.point(lambda i: min(255, int(i * 1.10 + 10)))
+        g = g.point(lambda i: min(255, int(i * 1.03 + 4)))
+        b = b.point(lambda i: min(255, int(i * 1.04 + 6)))
+        return ImageEnhance.Brightness(Image.merge("RGB", (r, g, b))).enhance(1.05)
+    if fid == "summer_ocean":
+        r, g, b = photo.split()
+        r = r.point(lambda i: int(i * 0.92))
+        g = g.point(lambda i: min(255, int(i * 1.04)))
+        b = b.point(lambda i: min(255, int(i * 1.14 + 8)))
+        return ImageEnhance.Color(Image.merge("RGB", (r, g, b))).enhance(1.18)
+    if fid in ("summer_sunset", "autumn_leaves") or "golden" in fid:
+        r, g, b = photo.split()
+        r = r.point(lambda i: min(255, int(i * 1.14 + 8)))
+        g = g.point(lambda i: min(255, int(i * 1.02)))
+        b = b.point(lambda i: int(i * 0.84))
         return Image.merge("RGB", (r, g, b))
+    if fid == "cyberpunk_neon":
+        r, g, b = photo.split()
+        r = r.point(lambda i: min(255, int(i * 1.15 + 10)))
+        g = g.point(lambda i: int(i * 0.90))
+        b = b.point(lambda i: min(255, int(i * 1.25 + 16)))
+        return ImageEnhance.Contrast(Image.merge("RGB", (r, g, b))).enhance(1.25)
+    if fid == "bw_noir":
+        gray = ImageOps.grayscale(photo).convert("RGB")
+        return ImageEnhance.Contrast(gray).enhance(1.35)
+    if fid == "ai_anime":
+        smooth = photo.filter(ImageFilter.ModeFilter(size=5))
+        return ImageEnhance.Color(ImageEnhance.Contrast(smooth).enhance(1.20)).enhance(1.35)
     if "watercolor" in fid:
         return photo.filter(ImageFilter.ModeFilter(size=5))
     if "disco" in fid:
@@ -280,24 +316,28 @@ def _apply_pillow_filter(photo, filter_id, prompt=""):
 
 
 def _try_gemini_image_edit(photo, prompt):
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    api_key = (os.environ.get("AI_FILTER_API_KEY") or os.environ.get("GEMINI_API_KEY") or "").strip()
     if not api_key or not prompt:
         return None
     buf = io.BytesIO()
     photo.save(buf, format="JPEG", quality=90)
     b64_img = base64.b64encode(buf.getvalue()).decode("ascii")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp-image-generation:generateContent?key={api_key}"
+    url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent"
     payload = {
         "contents": [{
             "parts": [
                 {"text": prompt},
-                {"inline_data": {"mime_type": "image/jpeg", "data": b64_img}},
+                {"inlineData": {"mimeType": "image/jpeg", "data": b64_img}},
             ]
-        }],
-        "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]},
+        }]
     }
     try:
-        req = urllib.request.Request(url, data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST")
+        req = urllib.request.Request(
+            url,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+            method="POST",
+        )
         with urllib.request.urlopen(req, timeout=45) as resp:
             res = json.loads(resp.read().decode("utf-8"))
         for cand in res.get("candidates", []):

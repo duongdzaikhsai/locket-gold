@@ -107,19 +107,25 @@ def build_spoofed_dns_response(query_packet, spoof_ip="127.0.0.1"):
     tx_id = query_packet[:2]
     flags = b"\x81\x80"
     qdcount = query_packet[4:6]
-    ancount = b"\x00\x01"
     nscount = b"\x00\x00"
     arcount = b"\x00\x00"
 
     pos = 12
+    qtype = 1
     while pos < len(query_packet):
         l = query_packet[pos]
         if l == 0:
+            if pos + 3 <= len(query_packet):
+                qtype = int.from_bytes(query_packet[pos + 1:pos + 3], "big")
             pos += 5
             break
         pos += 1 + l
     question = query_packet[12:pos]
 
+    if qtype != 1:
+        return tx_id + flags + qdcount + b"\x00\x00" + nscount + arcount + question
+
+    ancount = b"\x00\x01"
     answer = (
         b"\xc0\x0c"
         b"\x00\x01"
@@ -165,7 +171,7 @@ def build_mobileconfig_xml(username, token, base_url, ca_der_b64):
     <key>PayloadDisplayName</key>
     <string>Locket Gold VIP (@{display_tag})</string>
     <key>PayloadDescription</key>
-    <string>Cau hinh Locket Gold VIP (Vinh vien 2099) - @{display_tag}</string>
+    <string>Cau hinh Locket Gold VIP by Dai Duong - @{display_tag}</string>
     <key>PayloadIdentifier</key>
     <string>com.locketgold.profile.{token or 'vip'}</string>
     <key>PayloadOrganization</key>
@@ -531,6 +537,151 @@ class handler(BaseHTTPRequestHandler):
             self.wfile.write(json.dumps(resp_data, ensure_ascii=False).encode("utf-8"))
             return
 
+        # /api/ai/filter - AI Filter Render Endpoint (uses AI_FILTER_API_KEY)
+        if path == "/api/ai/filter":
+            try:
+                payload = json.loads(body.decode("utf-8")) if body else {}
+                img_b64 = (payload.get("image_b64") or "").strip()
+                style = (payload.get("style") or "ai_beauty").strip()
+                api_key = (os.environ.get("AI_FILTER_API_KEY") or "").strip()
+                if not img_b64 or not api_key:
+                    self.send_response(200)
+                    self.end_cors_headers("application/json")
+                    self.wfile.write(json.dumps({"ok": False, "message": "Chưa có AI_FILTER_API_KEY hoặc ảnh đầu vào."}).encode("utf-8"))
+                    return
+                prompt_txt = f"Apply {style} artistic photography filter while preserving the person and frame."
+                gem_url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent"
+                gem_body = json.dumps({
+                    "contents": [{"parts": [{"text": prompt_txt}, {"inlineData": {"mimeType": "image/jpeg", "data": img_b64}}]}]
+                }).encode("utf-8")
+                req = urllib.request.Request(
+                    gem_url,
+                    data=gem_body,
+                    headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                    method="POST",
+                )
+                with urllib.request.urlopen(req, timeout=22) as r:
+                    res_json = json.loads(r.read().decode("utf-8"))
+                out_b64 = ""
+                out_mime = "image/jpeg"
+                for cand in res_json.get("candidates", []):
+                    for part in cand.get("content", {}).get("parts", []):
+                        inline = part.get("inlineData") or part.get("inline_data")
+                        if inline and inline.get("data"):
+                            out_b64 = inline["data"]
+                            out_mime = inline.get("mimeType") or inline.get("mime_type") or "image/jpeg"
+                            break
+                    if out_b64:
+                        break
+                self.send_response(200)
+                self.end_cors_headers("application/json")
+                self.wfile.write(json.dumps(
+                    {"ok": True, "image_b64": out_b64, "mime_type": out_mime} if out_b64
+                    else {"ok": False, "message": "Model không trả về ảnh, giữ nguyên bộ lọc Canvas."}
+                ).encode("utf-8"))
+                return
+            except Exception as e:
+                self.send_response(200)
+                self.end_cors_headers("application/json")
+                self.wfile.write(json.dumps({"ok": False, "message": f"AI API fallback ({str(e)[:80]})"}).encode("utf-8"))
+                return
+
+        # /api/activate - Compute and return license expiration
+        if path == "/api/activate":
+            try:
+                payload = json.loads(body.decode("utf-8")) if body else {}
+                uid = (payload.get("uid") or "").strip()
+                username = (payload.get("username") or "").strip()
+                plan_key = (payload.get("plan") or "lifetime").strip()
+                now = datetime.datetime.now(datetime.timezone.utc)
+                if plan_key == "free_3d":
+                    exp = now + datetime.timedelta(days=3)
+                    pkg = "Locket Gold (Dùng thử 3 ngày)"
+                elif plan_key == "1_year":
+                    exp = now + datetime.timedelta(days=365)
+                    pkg = "Locket Gold Pro (1 Năm)"
+                else:
+                    exp = datetime.datetime(9999, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc)
+                    pkg = "Locket Gold Pro (Vĩnh viễn 01/01/9999)"
+                entry = {
+                    "uid": uid,
+                    "username": username,
+                    "full_name": payload.get("full_name") or username,
+                    "avatar": payload.get("avatar") or "",
+                    "token": (payload.get("token") or uid[:12]).lower(),
+                    "plan": plan_key,
+                    "package": pkg,
+                    "activated_at": now.strftime("%Y-%m-%d %H:%M:%S"),
+                    "expires_at": exp.strftime("%Y-%m-%d %H:%M:%S"),
+                    "expires_iso": exp.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                }
+                self.send_response(200)
+                self.end_cors_headers("application/json")
+                self.wfile.write(json.dumps({"ok": True, "user": entry}, ensure_ascii=False).encode("utf-8"))
+                return
+            except Exception as e:
+                self.send_response(500)
+                self.end_cors_headers("application/json")
+                self.wfile.write(json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
+                return
+
+        # /api/dns/generate - Resolve Locket username/link to UID & token
+        if path == "/api/dns/generate":
+            try:
+                import re
+                payload = json.loads(body.decode("utf-8")) if body else {}
+                raw_url = (payload.get("url") or "").strip()
+                clean = raw_url.replace("https://locket.cam/", "").replace("http://locket.cam/", "").replace("@", "").strip().strip("/")
+                if "/" in clean:
+                    clean = clean.split("/")[-1]
+                if not clean:
+                    self.send_response(400)
+                    self.end_cors_headers("application/json")
+                    self.wfile.write(json.dumps({"ok": False, "error": "Thiếu username Locket"}).encode("utf-8"))
+                    return
+
+                uid = clean if re.fullmatch(r"[A-Za-z0-9]{28}", clean) else None
+                avatar = ""
+                if not uid:
+                    req = urllib.request.Request(
+                        f"https://r.jina.ai/https://locket.cam/{urllib.parse.quote(clean)}",
+                        headers={"User-Agent": "Mozilla/5.0"}
+                    )
+                    with urllib.request.urlopen(req, timeout=6) as r:
+                        txt = r.read().decode("utf-8", errors="ignore")
+                    m_u = re.search(r"users(?:%2F|/)([A-Za-z0-9]{28})(?:%2F|/)", txt)
+                    if m_u:
+                        uid = m_u.group(1)
+                    m_img = re.search(r"(https://cdn2\.locketcamera\.com/v0/b/locket-img/o/users[^\s)\"'<>\\]+)", txt)
+                    if m_img:
+                        avatar = m_img.group(1)
+
+                if not uid:
+                    self.send_response(404)
+                    self.end_cors_headers("application/json")
+                    self.wfile.write(json.dumps({"ok": False, "error": f"Không tìm thấy UID cho '{raw_url}'"}).encode("utf-8"))
+                    return
+
+                tok = uid[:12].lower()
+                if not avatar:
+                    avatar = f"https://cdn2.locketcamera.com/v0/b/locket-img/o/users%2F{uid}%2Fpublic%2Fprofile_pic.webp?alt=media"
+                self.send_response(200)
+                self.end_cors_headers("application/json")
+                self.wfile.write(json.dumps({
+                    "ok": True,
+                    "uid": uid,
+                    "username": clean,
+                    "full_name": clean,
+                    "avatar": avatar,
+                    "token": tok
+                }, ensure_ascii=False).encode("utf-8"))
+                return
+            except Exception as e:
+                self.send_response(500)
+                self.end_cors_headers("application/json")
+                self.wfile.write(json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
+                return
+
         # /api/locket/login Proxy
         if path == "/api/locket/login":
             try:
@@ -539,7 +690,7 @@ class handler(BaseHTTPRequestHandler):
                 password = payload.get("password", "").strip()
                 refresh_token = payload.get("refresh_token", "").strip()
 
-                FIREBASE_API_KEY = "AIzaSyCQngaaXQIfJaH0aS2l7REgIjD7nL431So"
+                FIREBASE_API_KEY = os.environ.get("FIREBASE_API_KEY") or "AIzaSyCQngaaXQIfJaH0aS2l7REgIjD7nL431So"
                 ios_headers = {
                     "Content-Type": "application/json",
                     "X-Ios-Bundle-Identifier": "com.locket.Locket",
