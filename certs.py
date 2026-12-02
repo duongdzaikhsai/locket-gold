@@ -27,8 +27,14 @@ def generate_ca():
     """Generates Root CA key and certificate valid for 10 years."""
     ensure_cert_dir()
     if os.path.exists(CA_KEY_PATH) and os.path.exists(CA_CRT_PATH):
-        print("[*] Root CA already exists.")
-        return load_ca()
+        try:
+            ca_key, ca_cert = load_ca()
+            if ca_key.public_key().public_numbers() == ca_cert.public_key().public_numbers():
+                print("[*] Root CA already exists.")
+                return ca_key, ca_cert
+            print("[!] Root CA key/cert mismatch! Regenerating...")
+        except Exception:
+            print("[!] Failed to load existing Root CA! Regenerating...")
 
     print("[+] Generating new Root CA...")
     ca_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
