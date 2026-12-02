@@ -141,8 +141,6 @@ TARGET_SPOOF_DOMAINS = [
     "api.revenuecat.com",
     "api.rc-backup.com",
     "firebaseremoteconfig.googleapis.com",
-    "api.locketcamera.com",
-    "us-central1-locket-4252a.cloudfunctions.net",
 ]
 
 # Maps client_ip -> (uid, expires_iso) for strictly verified DoH/Subscriber sessions
@@ -361,8 +359,6 @@ def build_mobileconfig_xml(username, token, base_url, ca_der_b64):
                     <string>api.revenuecat.com</string>
                     <string>api.rc-backup.com</string>
                     <string>firebaseremoteconfig.googleapis.com</string>
-                    <string>api.locketcamera.com</string>
-                    <string>us-central1-locket-4252a.cloudfunctions.net</string>
                 </array>
             </dict>
         </dict>
