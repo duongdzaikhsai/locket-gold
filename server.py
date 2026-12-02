@@ -1401,7 +1401,7 @@ class UnifiedLocketHandler(BaseHTTPRequestHandler):
                     "name": target_name,
                     "contentType": upload_mime,
                     "bucket": "",
-                    "metadata": {"creator": creator_uid}
+                    "metadata": {"creator": creator_uid, "visibility": "private"}
                 }).encode("utf-8")
 
                 upload_succeeded = False
