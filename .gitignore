@@ -35,3 +35,4 @@ media/*
 certs/*.key
 certs/*.pem
 *.log
+*.db

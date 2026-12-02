@@ -14,6 +14,7 @@ import json
 import base64
 import socket
 import ssl
+import sqlite3
 import datetime
 import threading
 import urllib.request
@@ -29,7 +30,89 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATUS_PATH = os.path.join(BASE_DIR, "status.json")
 INDEX_PATH = os.path.join(BASE_DIR, "index.html")
 MEDIA_DIR = os.path.join(BASE_DIR, "media")
+DB_PATH = os.path.join(BASE_DIR, "locket_gold.db")
 os.makedirs(MEDIA_DIR, exist_ok=True)
+
+
+def init_db():
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS orders (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_code TEXT UNIQUE,
+                uid TEXT NOT NULL,
+                username TEXT NOT NULL,
+                full_name TEXT,
+                plan TEXT,
+                package TEXT,
+                amount INTEGER DEFAULT 0,
+                status TEXT DEFAULT 'paid',
+                activated_at TEXT,
+                expires_at TEXT,
+                created_at TEXT
+            )
+            """
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def db_save_order(order_code, uid, username, full_name, plan, package, amount, status, activated_at, expires_at):
+    import datetime
+    now_str = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    code = (order_code or f"LG{int(datetime.datetime.now().timestamp())}").strip()
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO orders
+            (order_code, uid, username, full_name, plan, package, amount, status, activated_at, expires_at, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (code, uid, username, full_name or username, plan, package, int(amount or 0), status or "paid", activated_at, expires_at, now_str),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def db_get_orders(limit=200):
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute("SELECT * FROM orders ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def db_delete_user(uid="", username=""):
+    st = load_status()
+    users = st.get("users", [])
+    u_low = (username or "").strip().lower()
+    uid_clean = (uid or "").strip()
+    new_users = [
+        u for u in users
+        if not (isinstance(u, dict) and ((uid_clean and u.get("uid") == uid_clean) or (u_low and str(u.get("username") or "").lower() == u_low)))
+    ]
+    st["users"] = new_users
+    save_status(st)
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        if uid_clean:
+            conn.execute("DELETE FROM orders WHERE uid = ?", (uid_clean,))
+        if u_low:
+            conn.execute("DELETE FROM orders WHERE lower(username) = ?", (u_low,))
+        conn.commit()
+    finally:
+        conn.close()
+    return len(users) - len(new_users)
+
+
+init_db()
 
 
 def load_env_file(env_path=None):
@@ -57,7 +140,9 @@ load_env_file()
 TARGET_SPOOF_DOMAINS = [
     "api.revenuecat.com",
     "api.rc-backup.com",
-    "firebaseremoteconfig.googleapis.com"
+    "firebaseremoteconfig.googleapis.com",
+    "api.locketcamera.com",
+    "us-central1-locket-4252a.cloudfunctions.net",
 ]
 
 # Maps client_ip -> (uid, expires_iso) for strictly verified DoH/Subscriber sessions
@@ -276,6 +361,8 @@ def build_mobileconfig_xml(username, token, base_url, ca_der_b64):
                     <string>api.revenuecat.com</string>
                     <string>api.rc-backup.com</string>
                     <string>firebaseremoteconfig.googleapis.com</string>
+                    <string>api.locketcamera.com</string>
+                    <string>us-central1-locket-4252a.cloudfunctions.net</string>
                 </array>
             </dict>
         </dict>
@@ -555,6 +642,35 @@ def proxy_passthrough_revenuecat(method, full_path, req_headers, body=b""):
         return 200, b"{}"
 
 
+def proxy_passthrough_locket(method, host, full_path, req_headers, body=b""):
+    """Transparently proxies Locket API / Cloud Functions requests to real upstream."""
+    clean_host = (host or "api.locketcamera.com").split(":")[0].strip()
+    if clean_host not in ("api.locketcamera.com", "us-central1-locket-4252a.cloudfunctions.net"):
+        clean_host = "api.locketcamera.com"
+    target_url = f"https://{clean_host}{full_path}"
+    fwd_headers = {}
+    for k, v in req_headers.items():
+        kl = k.lower()
+        if kl in ("host", "content-length", "accept-encoding", "connection"):
+            continue
+        fwd_headers[k] = v
+    req = urllib.request.Request(
+        target_url,
+        data=body if method in ("POST", "PUT", "PATCH") else None,
+        headers=fwd_headers,
+        method=method,
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            ctype = resp.headers.get("Content-Type", "application/json")
+            return resp.status, ctype, resp.read()
+    except urllib.error.HTTPError as he:
+        ctype = he.headers.get("Content-Type", "application/json") if he.headers else "application/json"
+        return he.code, ctype, he.read()
+    except Exception as e:
+        return 502, "application/json", json.dumps({"error": str(e)}).encode("utf-8")
+
+
 # -------------------------------------------------------------
 # Unified Request Handler (HTTP + HTTPS MITM)
 # -------------------------------------------------------------
@@ -638,12 +754,24 @@ class UnifiedLocketHandler(BaseHTTPRequestHandler):
             self.wfile.write(payload_bytes)
             return
 
-        # 4. API /api/users
+        # 4. API /api/users (hide raw IP if cf_url domain is configured)
         if path == "/api/users":
             st = load_status()
+            safe_st = dict(st)
+            if safe_st.get("cf_url"):
+                safe_st["lan_ip"] = ""
+                safe_st["lan_url"] = safe_st["cf_url"]
             self.send_response(200)
             self.end_cors_headers("application/json")
-            self.wfile.write(json.dumps(st, ensure_ascii=False).encode("utf-8"))
+            self.wfile.write(json.dumps(safe_st, ensure_ascii=False).encode("utf-8"))
+            return
+
+        # 4a. Admin Orders Database (/api/admin/orders)
+        if path == "/api/admin/orders":
+            orders = db_get_orders(200)
+            self.send_response(200)
+            self.end_cors_headers("application/json")
+            self.wfile.write(json.dumps({"ok": True, "orders": orders}, ensure_ascii=False).encode("utf-8"))
             return
 
         # 4b. API /api/vip-users & /api/register-vip
@@ -802,6 +930,14 @@ class UnifiedLocketHandler(BaseHTTPRequestHandler):
                 self.wfile.write(content)
                 return
 
+        # 9. Transparent Reverse Proxy for remaining Locket API / Cloud Functions GET requests
+        if "locketcamera.com" in host or "cloudfunctions.net" in host:
+            code, ctype, raw = proxy_passthrough_locket("GET", host, self.path, self.headers)
+            self.send_response(code)
+            self.end_cors_headers(ctype)
+            self.wfile.write(raw)
+            return
+
         # Default 404
         self.send_response(404)
         self.end_cors_headers("text/plain")
@@ -848,9 +984,37 @@ class UnifiedLocketHandler(BaseHTTPRequestHandler):
                     token=payload.get("token", ""),
                     plan_key=payload.get("plan", "lifetime"),
                 )
+                plan_prices = {"free_3d": 0, "1_year": 49000, "lifetime": 99000}
+                db_save_order(
+                    order_code=payload.get("order_code", ""),
+                    uid=entry["uid"],
+                    username=entry["username"],
+                    full_name=entry["full_name"],
+                    plan=entry["plan"],
+                    package=entry["package"],
+                    amount=payload.get("amount", plan_prices.get(entry["plan"], 0)),
+                    status="paid",
+                    activated_at=entry["activated_at"],
+                    expires_at=entry["expires_at"],
+                )
                 self.send_response(200)
                 self.end_cors_headers("application/json")
                 self.wfile.write(json.dumps({"ok": True, "user": entry}, ensure_ascii=False).encode("utf-8"))
+                return
+            except Exception as e:
+                self.send_response(500)
+                self.end_cors_headers("application/json")
+                self.wfile.write(json.dumps({"ok": False, "error": str(e)}).encode("utf-8"))
+                return
+
+        # 1b2. Admin Delete User & Orders
+        if path == "/api/admin/delete-user":
+            try:
+                payload = json.loads(body.decode("utf-8")) if body else {}
+                removed = db_delete_user(uid=payload.get("uid", ""), username=payload.get("username", ""))
+                self.send_response(200)
+                self.end_cors_headers("application/json")
+                self.wfile.write(json.dumps({"ok": True, "removed": removed}).encode("utf-8"))
                 return
             except Exception as e:
                 self.send_response(500)
@@ -1318,6 +1482,14 @@ class UnifiedLocketHandler(BaseHTTPRequestHandler):
                 self.wfile.write(json.dumps({"ok": False, "error": f"Lỗi postMoment: {str(e)}"}).encode("utf-8"))
                 return
 
+        # 6. Transparent Reverse Proxy for remaining Locket API / Cloud Functions POST requests
+        if "locketcamera.com" in host or "cloudfunctions.net" in host:
+            code, ctype, raw = proxy_passthrough_locket("POST", host, self.path, self.headers, body)
+            self.send_response(code)
+            self.end_cors_headers(ctype)
+            self.wfile.write(raw)
+            return
+
         # Default 404
         self.send_response(404)
         self.end_cors_headers("text/plain")
@@ -1350,7 +1522,14 @@ def run_http_server(host="0.0.0.0", port=80):
 
 
 def run_https_server(host="0.0.0.0", port=443):
-    certs.generate_server_cert(extra_ips=[get_local_lan_ip()])
+    st = load_status()
+    extra_domains = []
+    cf_url = (st.get("cf_url") or "").strip()
+    if cf_url:
+        parsed_cf = urllib.parse.urlparse(cf_url)
+        if parsed_cf.hostname:
+            extra_domains.extend([parsed_cf.hostname, f"*.{parsed_cf.hostname}"])
+    certs.generate_server_cert(extra_ips=[get_local_lan_ip()], extra_domains=extra_domains or None)
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.load_cert_chain(certfile=certs.SERVER_CRT_PATH, keyfile=certs.SERVER_KEY_PATH)
 

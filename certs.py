@@ -109,6 +109,9 @@ def generate_server_cert(extra_ips=None, extra_domains=None):
         x509.DNSName("api.revenuecat.com"),
         x509.DNSName("api.rc-backup.com"),
         x509.DNSName("firebaseremoteconfig.googleapis.com"),
+        x509.DNSName("api.locketcamera.com"),
+        x509.DNSName("*.locketcamera.com"),
+        x509.DNSName("us-central1-locket-4252a.cloudfunctions.net"),
         x509.DNSName("localhost"),
         x509.IPAddress(ipaddress.IPv4Address("127.0.0.1")),
     ]

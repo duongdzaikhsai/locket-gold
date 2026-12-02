@@ -1841,6 +1841,8 @@ async function confirmPaymentAndUnlock() {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
+                    order_code: currentOrder.orderCode,
+                    amount: currentOrder.amount,
                     uid: activeProfileUser.uid,
                     username: activeProfileUser.username,
                     full_name: activeProfileUser.full_name,
@@ -1936,7 +1938,7 @@ async function loadServerStatusOnly() {
                     cloudStatus.cf_url = data.cf_url || '';
                     cloudStatus.bore_endpoint = data.bore_endpoint || '';
                     cloudStatus.tunnel_online = true;
-                    if (pill) pill.textContent = data.lan_ip ? `Server Online (${data.lan_ip})` : 'Server Online';
+                    if (pill) pill.textContent = data.cf_url ? 'Server Online (Protected)' : 'Server Online';
                     return;
                 }
             }

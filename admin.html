@@ -136,23 +136,33 @@
             window.location.reload();
         }
 
-        function renderLocalOrders() {
+        async function renderServerOrders() {
             const box = document.getElementById('admOrdersList');
-            if (!box) return;
+            if (!box) return 0;
             let orders = [];
             try {
-                orders = JSON.parse(localStorage.getItem('locket_gold_orders') || '[]');
+                const res = await fetch('/api/admin/orders');
+                if (res.ok) {
+                    const d = await res.json();
+                    if (d && Array.isArray(d.orders)) orders = d.orders;
+                }
             } catch (e) {}
             if (!orders.length) {
-                box.innerHTML = '<div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-slate-400">Chưa có đơn hàng nào.</div>';
+                try {
+                    orders = JSON.parse(localStorage.getItem('locket_gold_orders') || '[]');
+                } catch (e) {}
+            }
+            if (!orders.length) {
+                box.innerHTML = '<div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-slate-400">Chưa có đơn hàng nào trong database.</div>';
                 return 0;
             }
             box.innerHTML = orders.map(o => `
                 <div class="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                         <span class="font-black text-amber-400">@${o.username}</span>
-                        <span class="text-slate-400 ml-2">(${o.planName || o.planKey})</span>
-                        <div class="font-mono text-[11px] text-slate-500 mt-0.5">Mã: ${o.orderCode} • UID: ${o.uid}</div>
+                        <span class="text-slate-400 ml-2">(${o.package || o.planName || o.plan || o.planKey})</span>
+                        <div class="font-mono text-[11px] text-slate-500 mt-0.5">Mã: ${o.order_code || o.orderCode} • UID: ${o.uid}</div>
+                        <div class="text-[11px] text-emerald-400 mt-0.5">Đã mua: ${o.activated_at || '-'} • Hạn: ${o.expires_at || '-'}</div>
                     </div>
                     <div class="flex items-center gap-2">
                         <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${o.status === 'paid' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${o.status === 'paid' ? 'Đã thanh toán' : 'Chờ duyệt'}</span>
@@ -168,27 +178,59 @@
             loadAdminData();
         }
 
+        function copyMobileconfigLink(dlPath, btn) {
+            const fullUrl = window.location.origin + dlPath;
+            navigator.clipboard.writeText(fullUrl).then(() => {
+                if (btn) {
+                    const orig = btn.textContent;
+                    btn.textContent = '✓ Đã Copy!';
+                    setTimeout(() => { btn.textContent = orig; }, 1800);
+                }
+            });
+        }
+
+        async function adminDeleteUser(uid, username) {
+            if (!confirm(`Xóa tài khoản @${username} khỏi database?`)) return;
+            try {
+                const res = await fetch('/api/admin/delete-user', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ uid, username })
+                });
+                const d = await res.json();
+                if (d && d.ok) {
+                    loadAdminData();
+                } else {
+                    alert('Lỗi xóa user!');
+                }
+            } catch (e) {
+                alert('Lỗi kết nối: ' + e.message);
+            }
+        }
+
         async function loadAdminData() {
-            const orderCount = renderLocalOrders();
+            const orderCount = await renderServerOrders();
             const usersBox = document.getElementById('admUsersList');
             let users = [];
             try {
                 const res = await fetch('/api/users');
                 if (res.ok) {
                     const data = await res.json();
-                    document.getElementById('admLanUrl').textContent = data.lan_url || data.lan_ip || '-';
-                    document.getElementById('admCfUrl').textContent = data.cf_url || '(Chưa cấu hình)';
+                    document.getElementById('admLanUrl').textContent = data.cf_url || data.lan_url || '-';
+                    document.getElementById('admCfUrl').textContent = data.cf_url || '(Chưa gắn domain)';
                     users = data.users || [];
                 }
             } catch (e) {}
             document.getElementById('admCount').textContent = `${orderCount} đơn / ${users.length} tài khoản`;
 
             if (!users.length) {
-                usersBox.innerHTML = '<div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-slate-400 text-xs">Chưa có tài khoản trên server (hoặc đang mở file tĩnh).</div>';
+                usersBox.innerHTML = '<div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-slate-400 text-xs">Chưa có tài khoản trên server.</div>';
                 return;
             }
             usersBox.innerHTML = users.map(u => {
                 const dlUrl = `/locket_gold.mobileconfig?token=${encodeURIComponent(u.token || '')}&uid=${encodeURIComponent(u.uid || '')}&username=${encodeURIComponent(u.username || '')}`;
+                const safeUid = (u.uid || '').replace(/'/g, "\\'");
+                const safeUser = (u.username || '').replace(/'/g, "\\'");
                 return `
                     <div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div class="flex items-center gap-3 min-w-0">
@@ -199,9 +241,17 @@
                                 <div class="text-[11px] text-emerald-400 font-semibold mt-0.5">Đã mua Gold ngày: ${u.activated_at || '-'} • Hạn: ${u.expires_at || '-'}</div>
                             </div>
                         </div>
-                        <a href="${dlUrl}" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs shrink-0 text-center">
-                            📥 Tải .mobileconfig
-                        </a>
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                            <button type="button" onclick="copyMobileconfigLink('${dlUrl}', this)" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs cursor-pointer">
+                                📋 Copy Link
+                            </button>
+                            <a href="${dlUrl}" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs text-center">
+                                📥 Tải .mobileconfig
+                            </a>
+                            <button type="button" onclick="adminDeleteUser('${safeUid}', '${safeUser}')" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-bold text-xs cursor-pointer">
+                                🗑️ Xóa
+                            </button>
+                        </div>
                     </div>
                 `;
             }).join('');
