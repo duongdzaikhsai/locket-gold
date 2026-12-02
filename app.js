@@ -1126,49 +1126,65 @@ async function extractSquareThumbnailBlob(file) {
     return createFallbackBlob();
 }
 
-function uploadBlobToFirebaseStorage(bucket, objectName, blob, contentType, idToken, onProgress) {
-    return new Promise((resolve, reject) => {
-        const encodedName = encodeURIComponent(objectName);
-        const directUrl = `https://firebasestorage.googleapis.com/v0/b/${bucket}/o?uploadType=media&name=${encodedName}`;
+async function uploadBlobToFirebaseStorage(bucket, objectName, blob, contentType, idToken, onProgress) {
+    const encodedName = encodeURIComponent(objectName);
+    const startUrl = `https://firebasestorage.googleapis.com/v0/b/${bucket}/o?uploadType=resumable&name=${encodedName}`;
+    const creatorUid = (objectName.startsWith('users/') ? objectName.split('/')[1] : '') || (locketSession && locketSession.uid) || '';
 
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', directUrl, true);
-        xhr.setRequestHeader('Authorization', `Bearer ${idToken}`);
-        xhr.setRequestHeader('Content-Type', contentType);
+    try {
+        const startRes = await fetch(startUrl, {
+            method: 'POST',
+            headers: {
+                'Authorization': `Firebase ${idToken}`,
+                'Content-Type': 'application/json; charset=UTF-8',
+                'X-Goog-Upload-Protocol': 'resumable',
+                'X-Goog-Upload-Command': 'start',
+                'X-Goog-Upload-Content-Length': String(blob.size),
+                'X-Goog-Upload-Content-Type': contentType
+            },
+            body: JSON.stringify({
+                name: objectName,
+                contentType: contentType,
+                bucket: '',
+                metadata: { creator: creatorUid }
+            })
+        });
+        if (!startRes.ok) throw new Error(`Start HTTP ${startRes.status}`);
+        const uploadSessionUrl = startRes.headers.get('X-Goog-Upload-URL') || startRes.headers.get('x-goog-upload-url');
+        if (!uploadSessionUrl) throw new Error('Missing X-Goog-Upload-URL');
 
-        if (xhr.upload && typeof onProgress === 'function') {
-            xhr.upload.onprogress = (ev) => {
-                if (ev.lengthComputable) {
-                    onProgress(Math.round((ev.loaded / ev.total) * 100), ev.loaded, ev.total);
-                }
-            };
-        }
-
-        xhr.onload = () => {
-            if (xhr.status >= 200 && xhr.status < 300) {
-                try {
-                    const meta = JSON.parse(xhr.responseText);
-                    const dlToken = (meta.downloadTokens || '').split(',')[0];
-                    let dlUrl = `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodedName}?alt=media`;
-                    if (dlToken) dlUrl += `&token=${dlToken}`;
-                    resolve(dlUrl);
-                    return;
-                } catch (e) {}
+        return await new Promise((resolve, reject) => {
+            const xhr = new XMLHttpRequest();
+            xhr.open('PUT', uploadSessionUrl, true);
+            xhr.setRequestHeader('X-Goog-Upload-Command', 'upload, finalize');
+            xhr.setRequestHeader('X-Goog-Upload-Offset', '0');
+            xhr.setRequestHeader('Content-Type', contentType);
+            if (xhr.upload && typeof onProgress === 'function') {
+                xhr.upload.onprogress = (ev) => {
+                    if (ev.lengthComputable) {
+                        onProgress(Math.round((ev.loaded / ev.total) * 100), ev.loaded, ev.total);
+                    }
+                };
             }
-            // Fallback to server proxy
-            uploadViaServerFallback(bucket, objectName, blob, contentType, idToken, onProgress)
-                .then(resolve)
-                .catch(reject);
-        };
-
-        xhr.onerror = () => {
-            uploadViaServerFallback(bucket, objectName, blob, contentType, idToken, onProgress)
-                .then(resolve)
-                .catch(reject);
-        };
-
-        xhr.send(blob);
-    });
+            xhr.onload = () => {
+                if (xhr.status >= 200 && xhr.status < 300) {
+                    try {
+                        const meta = JSON.parse(xhr.responseText);
+                        const dlToken = (meta.downloadTokens || '').split(',')[0];
+                        let dlUrl = `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodedName}?alt=media`;
+                        if (dlToken) dlUrl += `&token=${dlToken}`;
+                        resolve(dlUrl);
+                        return;
+                    } catch (e) {}
+                }
+                reject(new Error(`PUT HTTP ${xhr.status}`));
+            };
+            xhr.onerror = () => reject(new Error('XHR PUT error'));
+            xhr.send(blob);
+        });
+    } catch (err) {
+        return uploadViaServerFallback(bucket, objectName, blob, contentType, idToken, onProgress);
+    }
 }
 
 function uploadViaServerFallback(bucket, objectName, blob, contentType, idToken, onProgress) {

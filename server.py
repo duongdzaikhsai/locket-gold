@@ -1390,33 +1390,66 @@ class UnifiedLocketHandler(BaseHTTPRequestHandler):
                     target_name = re.sub(r"^users/[^/]+/", f"users/{token_uid}/", raw_name)
 
                 encoded_name = urllib.parse.quote(target_name, safe="")
-                gcs_url = f"https://firebasestorage.googleapis.com/v0/b/{bucket}/o?name={encoded_name}"
+                resumable_url = f"https://firebasestorage.googleapis.com/v0/b/{bucket}/o?uploadType=resumable&name={encoded_name}"
+                creator_uid = token_uid or ""
+                if not creator_uid and target_name.startswith("users/"):
+                    parts = target_name.split("/")
+                    if len(parts) > 1:
+                        creator_uid = parts[1]
+
+                start_payload = json.dumps({
+                    "name": target_name,
+                    "contentType": upload_mime,
+                    "bucket": "",
+                    "metadata": {"creator": creator_uid}
+                }).encode("utf-8")
 
                 upload_succeeded = False
                 download_url = ""
-                for auth_scheme in ("Bearer", "Firebase"):
-                    req = urllib.request.Request(
-                        gcs_url,
-                        data=body,
+                for auth_scheme in ("Firebase", "Bearer"):
+                    start_req = urllib.request.Request(
+                        resumable_url,
+                        data=start_payload,
+                        method="POST",
                         headers={
                             "Authorization": f"{auth_scheme} {id_token}",
-                            "Content-Type": upload_mime,
+                            "Content-Type": "application/json; charset=UTF-8",
+                            "X-Goog-Upload-Protocol": "resumable",
+                            "X-Goog-Upload-Command": "start",
+                            "X-Goog-Upload-Content-Length": str(len(body)),
+                            "X-Goog-Upload-Content-Type": upload_mime,
+                            "X-Firebase-Storage-Version": "ios/10.22.0",
+                            "X-Firebase-Gmpid": "1:641029076083:ios:cc8eb46290d69b234fa606",
                             "X-Ios-Bundle-Identifier": "com.locket.Locket",
                             "User-Agent": "Locket/1.144.0 (iPhone; iOS 17.5.1; Scale/3.00)"
                         }
                     )
                     try:
-                        with urllib.request.urlopen(req, timeout=300) as r:
+                        with urllib.request.urlopen(start_req, timeout=30) as sr:
+                            upload_session_url = sr.headers.get("X-Goog-Upload-URL") or sr.headers.get("x-goog-upload-url")
+                        if not upload_session_url:
+                            raise RuntimeError("Missing X-Goog-Upload-URL in resumable start response")
+
+                        put_req = urllib.request.Request(
+                            upload_session_url,
+                            data=body,
+                            method="PUT",
+                            headers={
+                                "Content-Type": upload_mime,
+                                "X-Goog-Upload-Command": "upload, finalize",
+                                "X-Goog-Upload-Offset": "0",
+                                "User-Agent": "Locket/1.144.0 (iPhone; iOS 17.5.1; Scale/3.00)"
+                            }
+                        )
+                        with urllib.request.urlopen(put_req, timeout=300) as r:
                             gcs_resp = json.loads(r.read().decode("utf-8"))
                             download_tokens = gcs_resp.get("downloadTokens", "")
                             tok = download_tokens.split(",")[0] if download_tokens else ""
-                            if bucket == "locket-img":
-                                download_url = f"https://cdn2.locketcamera.com/v0/b/{bucket}/o/{encoded_name}?alt=media"
-                            else:
-                                download_url = f"https://firebasestorage.googleapis.com/v0/b/{bucket}/o/{encoded_name}?alt=media"
+                            download_url = f"https://firebasestorage.googleapis.com/v0/b/{bucket}/o/{encoded_name}?alt=media"
                             if tok:
                                 download_url += f"&token={tok}"
                             upload_succeeded = True
+                            print(f"[+] Resumable GCS upload ({auth_scheme}) OK -> {bucket}/{target_name}")
                             break
                     except urllib.error.HTTPError as gcs_err:
                         err_detail = gcs_err.read().decode("utf-8", errors="ignore")[:300]
