@@ -1402,41 +1402,15 @@ async function uploadAndPostMoment() {
         if (overlays.length > 0) momentData.overlays = overlays;
 
         const callPostMoment = async (payloadData) => {
-            let res;
-            try {
-                res = await fetch('https://api.locketcamera.com/postMomentV2', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${idToken}`
-                    },
-                    body: JSON.stringify({ data: payloadData })
-                });
-            } catch (e) {
-                const base = (window.location.protocol === 'file:') ? 'http://127.0.0.1' : '';
-                res = await fetch(`${base}/api/locket/post-moment`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-Locket-Token': idToken
-                    },
-                    body: JSON.stringify({ data: payloadData })
-                });
-            }
-            if (!res.ok) {
-                const base = (window.location.protocol === 'file:') ? 'http://127.0.0.1' : '';
-                try {
-                    res = await fetch(`${base}/api/locket/post-moment`, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'X-Locket-Token': idToken
-                        },
-                        body: JSON.stringify({ data: payloadData })
-                    });
-                } catch (e) {}
-            }
-            return res;
+            const base = (window.location.protocol === 'file:') ? 'http://127.0.0.1' : '';
+            return await fetch(`${base}/api/locket/post-moment`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-Locket-Token': idToken
+                },
+                body: JSON.stringify({ data: payloadData })
+            });
         };
 
         let directPostRes = await callPostMoment(momentData);

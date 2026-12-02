@@ -1499,12 +1499,14 @@ class UnifiedLocketHandler(BaseHTTPRequestHandler):
                 )
                 with urllib.request.urlopen(req, timeout=30) as r:
                     resp_data = r.read()
+                    print(f"[postMomentV2] 200 OK: {resp_data.decode('utf-8', errors='ignore')[:300]}")
                     self.send_response(200)
                     self.end_cors_headers("application/json")
                     self.wfile.write(resp_data)
                     return
             except urllib.error.HTTPError as he:
                 err_text = he.read().decode("utf-8", errors="ignore")
+                print(f"[postMomentV2] HTTP {he.code}: {err_text[:300]}")
                 self.send_response(he.code)
                 self.end_cors_headers("application/json")
                 self.wfile.write(json.dumps({"ok": False, "error": f"Locket API {he.code}: {err_text}"}).encode("utf-8"))
