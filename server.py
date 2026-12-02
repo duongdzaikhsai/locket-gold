@@ -1392,38 +1392,42 @@ class UnifiedLocketHandler(BaseHTTPRequestHandler):
                 encoded_name = urllib.parse.quote(target_name, safe="")
                 gcs_url = f"https://firebasestorage.googleapis.com/v0/b/{bucket}/o?name={encoded_name}"
 
-                req = urllib.request.Request(
-                    gcs_url,
-                    data=body,
-                    headers={
-                        "Authorization": f"Bearer {id_token}",
-                        "Content-Type": upload_mime,
-                        "X-Ios-Bundle-Identifier": "com.locket.Locket",
-                        "User-Agent": "Locket/1.144.0 (iPhone; iOS 17.5.1; Scale/3.00)"
-                    }
-                )
-
                 upload_succeeded = False
                 download_url = ""
-                try:
-                    with urllib.request.urlopen(req, timeout=300) as r:
-                        gcs_resp = json.loads(r.read().decode("utf-8"))
-                        download_tokens = gcs_resp.get("downloadTokens", "")
-                        tok = download_tokens.split(",")[0] if download_tokens else ""
-                        if bucket == "locket-img":
-                            download_url = f"https://cdn2.locketcamera.com/v0/b/{bucket}/o/{encoded_name}?alt=media"
-                        else:
-                            download_url = f"https://firebasestorage.googleapis.com/v0/b/{bucket}/o/{encoded_name}?alt=media"
-                        if tok:
-                            download_url += f"&token={tok}"
-                        upload_succeeded = True
-                except Exception as gcs_err:
-                    print(f"[!] Direct GCS upload bypassed: {gcs_err}. Using 24/7 Local Media Host...")
+                for auth_scheme in ("Bearer", "Firebase"):
+                    req = urllib.request.Request(
+                        gcs_url,
+                        data=body,
+                        headers={
+                            "Authorization": f"{auth_scheme} {id_token}",
+                            "Content-Type": upload_mime,
+                            "X-Ios-Bundle-Identifier": "com.locket.Locket",
+                            "User-Agent": "Locket/1.144.0 (iPhone; iOS 17.5.1; Scale/3.00)"
+                        }
+                    )
+                    try:
+                        with urllib.request.urlopen(req, timeout=300) as r:
+                            gcs_resp = json.loads(r.read().decode("utf-8"))
+                            download_tokens = gcs_resp.get("downloadTokens", "")
+                            tok = download_tokens.split(",")[0] if download_tokens else ""
+                            if bucket == "locket-img":
+                                download_url = f"https://cdn2.locketcamera.com/v0/b/{bucket}/o/{encoded_name}?alt=media"
+                            else:
+                                download_url = f"https://firebasestorage.googleapis.com/v0/b/{bucket}/o/{encoded_name}?alt=media"
+                            if tok:
+                                download_url += f"&token={tok}"
+                            upload_succeeded = True
+                            break
+                    except urllib.error.HTTPError as gcs_err:
+                        err_detail = gcs_err.read().decode("utf-8", errors="ignore")[:300]
+                        print(f"[!] Direct GCS upload ({auth_scheme}) failed: {gcs_err.code} {err_detail}")
+                    except Exception as gcs_err:
+                        print(f"[!] Direct GCS upload ({auth_scheme}) bypassed: {gcs_err}")
 
                 # Fallback to local server media hosting (100% reliable, never fails with 403)
                 if not upload_succeeded:
-                    filename = os.path.basename(target_name) or f"upload_{int(time.time())}.bin"
                     import time
+                    filename = os.path.basename(target_name) or f"upload_{int(time.time())}.bin"
                     unique_filename = f"{int(time.time())}_{filename}"
                     local_path = os.path.join(MEDIA_DIR, unique_filename)
                     with open(local_path, "wb") as f_out:
