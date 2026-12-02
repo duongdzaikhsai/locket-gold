@@ -1431,6 +1431,11 @@ async function uploadAndPostMoment() {
         }
 
         if (directPostRes.ok) {
+            const postJson = await directPostRes.json().catch(() => ({}));
+            const r = postJson && postJson.result ? postJson.result : postJson;
+            if ((r && typeof r.status === 'number' && r.status >= 400) || (r && Array.isArray(r.errors) && r.errors.length > 0)) {
+                throw new Error(`Locket từ chối (${r.status || 'ERR'}): ${(r.errors || [JSON.stringify(r)]).join(', ')}`);
+            }
             if (progBar) progBar.style.width = '100%';
             if (progPct) progPct.textContent = '100%';
             if (progLbl) progLbl.textContent = 'Hoàn tất 100%!';
