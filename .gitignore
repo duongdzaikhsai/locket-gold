@@ -1,38 +1,14 @@
-# =========================
-# AUTO GIT UPLOADER V7 SHIELD
-# =========================
-
-# Python
+server.py
+certs.py
+locket_features.py
+locket_filter_engine.py
+requirements.txt
+Dockerfile
+docker-compose.yml
+start.bat
+vercel.json
+.env.example
+AGENTS.md
+api/
+certs/
 __pycache__/
-*.py[cod]
-*$py.class
-venv/
-env/
-.env
-
-# Node.js
-node_modules/
-npm-debug.log
-yarn-error.log
-
-# C/C++
-*.o
-*.obj
-*.exe
-*.dll
-*.so
-
-# OS/IDEs
-.DS_Store
-Thumbs.db
-.vscode/
-.idea/
-
-# Vercel & Runtime Media / Keys
-.vercel/
-media/*
-!media/.gitkeep
-certs/*.key
-certs/*.pem
-*.log
-*.db
