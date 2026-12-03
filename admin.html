@@ -89,7 +89,7 @@
                 <div id="admOrdersList" class="space-y-2.5 text-xs"></div>
             </section>
 
-            <!-- Server Users List (Moved from public index.html) -->
+            <!-- Server Users List -->
             <section class="bg-slate-900 border border-slate-800 rounded-3xl p-6 space-y-4">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
@@ -107,146 +107,165 @@
     </div>
 
     <script>
-    const ADMIN_AUTH_KEY = 'locket_admin_authed_v1';
+        const ADMIN_AUTH_KEY = 'locket_admin_authed_v1';
 
-    function checkAdminAuth() {
-        if (sessionStorage.getItem(ADMIN_AUTH_KEY) === '1') {
-            document.getElementById('adminLoginGate').classList.add('hidden');
-            document.getElementById('adminDashboard').classList.remove('hidden');
-            loadAdminData();
+        function checkAdminAuth() {
+            if (sessionStorage.getItem(ADMIN_AUTH_KEY) === '1') {
+                document.getElementById('adminLoginGate').classList.add('hidden');
+                document.getElementById('adminDashboard').classList.remove('hidden');
+                loadAdminData();
+            }
         }
-    }
 
-    function adminLogin() {
-        const u = (document.getElementById('adminUser').value || '').trim();
-        const p = (document.getElementById('adminPass').value || '').trim();
-        const err = document.getElementById('adminLoginErr');
-        if (u === '1' && p === '1') {
-            sessionStorage.setItem(ADMIN_AUTH_KEY, '1');
-            err.classList.add('hidden');
-            checkAdminAuth();
-        } else {
-            err.textContent = '❌ Sai tài khoản hoặc mật khẩu! (Test: 1 / 1)';
-            err.classList.remove('hidden');
+        function adminLogin() {
+            const u = (document.getElementById('adminUser').value || '').trim();
+            const p = (document.getElementById('adminPass').value || '').trim();
+            const err = document.getElementById('adminLoginErr');
+            if (u === '1' && p === '1') {
+                sessionStorage.setItem(ADMIN_AUTH_KEY, '1');
+                err.classList.add('hidden');
+                checkAdminAuth();
+            } else {
+                err.textContent = '❌ Sai tài khoản hoặc mật khẩu! (Test: 1 / 1)';
+                err.classList.remove('hidden');
+            }
         }
-    }
 
-    function adminLogout() {
-        sessionStorage.removeItem(ADMIN_AUTH_KEY);
-        window.location.reload();
-    }
+        function adminLogout() {
+            sessionStorage.removeItem(ADMIN_AUTH_KEY);
+            window.location.reload();
+        }
 
-    async function renderServerOrders() {
-        const box = document.getElementById('admOrdersList');
-        if (!box) return 0;
-        let orders = [];
-        try {
-            const res = await fetch('/api/admin/orders');
-            if (res.ok) {
+        async function renderServerOrders() {
+            const box = document.getElementById('admOrdersList');
+            if (!box) return 0;
+            let orders = [];
+            try {
+                const res = await fetch('/api/admin/orders');
+                if (res.ok) {
+                    const d = await res.json();
+                    if (d && Array.isArray(d.orders)) orders = d.orders;
+                }
+            } catch (e) {}
+            if (!orders.length) {
+                box.innerHTML = '<div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-slate-400">Chưa có đơn hàng nào trong database.</div>';
+                return 0;
+            }
+            box.innerHTML = orders.map(o => `
+                <div class="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <span class="font-black text-amber-400">@${o.username}</span>
+                        <span class="text-slate-400 ml-2">(${o.planName || o.plan || o.planKey || o.package})</span>
+                        <div class="font-mono text-[11px] text-slate-500 mt-0.5">Mã: ${o.orderCode || o.order_code} • UID: ${o.uid}</div>
+                        <div class="text-[11px] text-emerald-400 mt-0.5">Đã mua: ${o.activated_at || '-'} • Hạn: ${o.expires_at || '-'}</div>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${o.status === 'paid' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${o.status === 'paid' ? 'Đã thanh toán' : 'Chờ duyệt'}</span>
+                        <span class="font-black text-white">${(o.amount || 0).toLocaleString('vi-VN')}đ</span>
+                    </div>
+                </div>
+            `).join('');
+            return orders.length;
+        }
+
+        async function clearLocalOrders() {
+            if (!confirm('Mày có chắc muốn xoá TOÀN BỘ log đơn hàng trên Server?')) return;
+            try {
+                const res = await fetch('/api/admin/clear-orders', { method: 'POST' });
+                if (res.ok) {
+                    alert('Đã xoá sạch log đơn!');
+                    loadAdminData();
+                } else {
+                    alert('Server báo lỗi hoặc chưa code API xoá đơn!');
+                }
+            } catch (e) {
+                alert('Lỗi kết nối server!');
+            }
+        }
+
+        async function adminDeleteUser(uid, username) {
+            if (!confirm(`Xoá vĩnh viễn tài khoản @${username}? (Bay màu Gold ngay lập tức)`)) return;
+            try {
+                const res = await fetch('/api/admin/delete-user', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ uid, username })
+                });
                 const d = await res.json();
-                if (d && Array.isArray(d.orders)) orders = d.orders;
+                if (d && d.ok) {
+                    alert(`Đã xoá @${username} thành công!`);
+                    loadAdminData();
+                } else {
+                    alert('Lỗi xoá user: ' + (d.error || 'Không rõ nguyên nhân'));
+                }
+            } catch (e) {
+                alert('Lỗi kết nối mạng!');
             }
-        } catch (e) {}
-        if (!orders.length) {
-            box.innerHTML = '<div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-slate-400">Chưa có đơn hàng nào trong database.</div>';
-            return 0;
         }
-        box.innerHTML = orders.map(o => `
-            <div class="p-3.5 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                    <span class="font-black text-amber-400">@${o.username}</span>
-                    <span class="text-slate-400 ml-2">(${o.planName || o.plan || o.planKey || o.package})</span>
-                    <div class="font-mono text-[11px] text-slate-500 mt-0.5">Mã: ${o.orderCode || o.order_code} • UID: ${o.uid}</div>
-                    <div class="text-[11px] text-emerald-400 mt-0.5">Đã mua: ${o.activated_at || '-'} • Hạn: ${o.expires_at || '-'}</div>
-                </div>
-                <div class="flex items-center gap-2">
-                    <span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${o.status === 'paid' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}">${o.status === 'paid' ? 'Đã thanh toán' : 'Chờ duyệt'}</span>
-                    <span class="font-black text-white">${(o.amount || 0).toLocaleString('vi-VN')}đ</span>
-                </div>
-            </div>
-        `).join('');
-        return orders.length;
-    }
 
-    async function clearLocalOrders() {
-        if (!confirm('Mày có chắc muốn xoá toàn bộ log đơn hàng trên Server?')) return;
-        try {
-            // Gọi API xoá đơn trên server
-            const res = await fetch('/api/admin/clear-orders', { method: 'POST' });
-            if (res.ok) {
-                localStorage.removeItem('locket_gold_orders'); // Dọn luôn local
-                loadAdminData();
-            } else {
-                alert('Server báo lỗi hoặc chưa code API xoá đơn! Đã xoá log dưới trình duyệt.');
-                localStorage.removeItem('locket_gold_orders');
-                loadAdminData();
+        async function loadAdminData() {
+            const orderCount = await renderServerOrders();
+            const usersBox = document.getElementById('admUsersList');
+            let users = [];
+            try {
+                const res = await fetch('/api/users');
+                if (res.ok) {
+                    const data = await res.json();
+                    document.getElementById('admLanUrl').textContent = data.cf_url || data.lan_url || '-';
+                    document.getElementById('admCfUrl').textContent = data.cf_url || '(Chưa gắn domain)';
+                    users = data.users || [];
+                }
+            } catch (e) {}
+            
+            document.getElementById('admCount').textContent = `${orderCount} đơn / ${users.length} tài khoản`;
+
+            if (!users.length) {
+                usersBox.innerHTML = '<div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-slate-400 text-xs">Chưa có tài khoản trên server.</div>';
+                return;
             }
-        } catch (e) {
-            alert('Lỗi kết nối server!');
-        }
-    }
-
-    async function adminDeleteUser(uid, username) {
-        if (!confirm(`Xoá vĩnh viễn tài khoản @${username} khỏi database?`)) return;
-        try {
-            const res = await fetch('/api/admin/delete-user', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ uid, username })
-            });
-            const d = await res.json();
-            if (d && d.ok) {
-                loadAdminData();
-            } else {
-                alert('Lỗi xoá user: ' + (d.error || 'Không rõ nguyên nhân'));
-            }
-        } catch (e) {
-            alert('Lỗi kết nối mạng!');
-        }
-    }
-
-    async function loadAdminData() {
-        const orderCount = await renderServerOrders();
-        const usersBox = document.getElementById('admUsersList');
-        let users = [];
-        try {
-            const res = await fetch('/api/users');
-            if (res.ok) {
-                const data = await res.json();
-                document.getElementById('admLanUrl').textContent = data.cf_url || data.lan_url || '-';
-                document.getElementById('admCfUrl').textContent = data.cf_url || '(Chưa gắn domain)';
-                users = data.users || [];
-            }
-        } catch (e) {}
-        
-        document.getElementById('admCount').textContent = `${orderCount} đơn / ${users.length} tài khoản`;
-
-        if (!users.length) {
-            usersBox.innerHTML = '<div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 text-slate-400 text-xs">Chưa có tài khoản trên server.</div>';
-            return;
-        }
-        usersBox.innerHTML = users.map(u => {
-            const dlUrl = `/locket_gold.mobileconfig?token=${encodeURIComponent(u.token || '')}&uid=${encodeURIComponent(u.uid || '')}&username=${encodeURIComponent(u.username || '')}`;
-            return `
-                <div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div class="flex items-center gap-3 min-w-0">
-                        <img src="${u.avatar || ''}" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(u.username || 'V')}&background=f59e0b&color=000'" class="w-10 h-10 rounded-full object-cover border border-amber-400 shrink-0">
-                        <div class="min-w-0">
-                            <div class="font-extrabold text-sm text-white truncate">@${u.username}</div>
-                            <div class="font-mono text-[11px] text-slate-400 truncate">UID: ${u.uid} • Token: ${u.token}</div>
-                            <div class="text-[11px] text-emerald-400 font-semibold mt-0.5">Hạn: ${u.expires_at || '-'}</div>
+            usersBox.innerHTML = users.map(u => {
+                const dlUrl = `/locket_gold.mobileconfig?token=${encodeURIComponent(u.token || '')}&uid=${encodeURIComponent(u.uid || '')}&username=${encodeURIComponent(u.username || '')}`;
+                return `
+                    <div class="p-4 rounded-2xl bg-slate-950 border border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <img src="${u.avatar || ''}" onerror="this.src='https://ui-avatars.com/api/?name=${encodeURIComponent(u.username || 'V')}&background=f59e0b&color=000'" class="w-10 h-10 rounded-full object-cover border border-amber-400 shrink-0">
+                            <div class="min-w-0">
+                                <div class="font-extrabold text-sm text-white truncate">@${u.username}</div>
+                                <div class="font-mono text-[11px] text-slate-400 truncate">UID: ${u.uid} • Token: ${u.token}</div>
+                                <div class="text-[11px] text-emerald-400 font-semibold mt-0.5">Hạn: ${u.expires_at || '-'}</div>
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                            <a href="${dlUrl}" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs text-center">📥 Tải Profile</a>
+                            <button type="button" onclick="adminDeleteUser('${u.uid}', '${u.username}')" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-bold text-xs cursor-pointer">🗑️ Xoá</button>
                         </div>
                     </div>
-                    <div class="flex flex-wrap items-center gap-2 shrink-0">
-                        <a href="${dlUrl}" class="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs text-center">📥 Tải Profile</a>
-                        <button type="button" onclick="adminDeleteUser('${u.uid}', '${u.username}')" class="px-3 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-bold text-xs cursor-pointer">🗑️ Xoá</button>
-                    </div>
-                </div>
-            `;
-        }).join('');
-    }
+                `;
+            }).join('');
+        }
 
-    document.addEventListener('DOMContentLoaded', checkAdminAuth);
+        async function adminAddUser() {
+            const val = (document.getElementById('admAddUsername').value || '').trim();
+            if (!val) return;
+            try {
+                const res = await fetch('/api/dns/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: val })
+                });
+                const d = await res.json();
+                if (d && d.ok) {
+                    document.getElementById('admAddUsername').value = '';
+                    loadAdminData();
+                } else {
+                    alert((d && d.error) || 'Không tìm thấy user!');
+                }
+            } catch (e) {
+                alert('Lỗi kết nối server: ' + e.message);
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', checkAdminAuth);
     </script>
 </body>
 </html>
